@@ -1,0 +1,102 @@
+package com.grape.firewater
+
+import android:
+    content.Context
+    media: AudioAttributes, SoundPool
+    util.Log
+
+# Pure GrapeLang SoundPool audio player for all 8-bit chiptune SFX!
+# Loads WAV assets from assets/sfx/*.wav directly via AssetFileDescriptor.
+class SoundEngine:
+    var pool: SoundPool
+    var sJump: i32
+    var sGemFire: i32
+    var sGemWater: i32
+    var sButton: i32
+    var sLever: i32
+    var sDeath: i32
+    var sClear: i32
+    var sVictory: i32
+    var ready: bool
+
+    init(ctx: Context):
+        self.ready = false
+        self.sJump = 0
+        self.sGemFire = 0
+        self.sGemWater = 0
+        self.sButton = 0
+        self.sLever = 0
+        self.sDeath = 0
+        self.sClear = 0
+        self.sVictory = 0
+
+        val ab = AudioAttributes.Builder()
+        ab.setUsage(AudioAttributes.USAGE_GAME)
+        ab.setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        val attrs = ab.build()
+
+        val sb = SoundPool.Builder()
+        sb.setMaxStreams(6)
+        sb.setAudioAttributes(attrs)
+        val sp = sb.build()
+        self.pool = sp
+
+        val am = ctx.getAssets()
+        try:
+            val fd1 = am.openFd("sfx/jump.wav")
+            self.sJump = sp.load(fd1, 1)
+            fd1.close()
+            val fd2 = am.openFd("sfx/gem_fire.wav")
+            self.sGemFire = sp.load(fd2, 1)
+            fd2.close()
+            val fd3 = am.openFd("sfx/gem_water.wav")
+            self.sGemWater = sp.load(fd3, 1)
+            fd3.close()
+            val fd4 = am.openFd("sfx/button.wav")
+            self.sButton = sp.load(fd4, 1)
+            fd4.close()
+            val fd5 = am.openFd("sfx/lever.wav")
+            self.sLever = sp.load(fd5, 1)
+            fd5.close()
+            val fd6 = am.openFd("sfx/death.wav")
+            self.sDeath = sp.load(fd6, 1)
+            fd6.close()
+            val fd7 = am.openFd("sfx/level_clear.wav")
+            self.sClear = sp.load(fd7, 1)
+            fd7.close()
+            val fd8 = am.openFd("sfx/victory.wav")
+            self.sVictory = sp.load(fd8, 1)
+            fd8.close()
+            self.ready = true
+        catch e:
+            Log.e("FireWaterSFX", f"SFX load failed: {e}")
+
+    fn playId(id: i32, vol: f32) -> void:
+        if self.ready && id > 0:
+            self.pool.play(id, vol, vol, 1, 0, 1.0f)
+
+    fn flush(w: GameWorld) -> void:
+        val m = w.sfxMask
+        if m == 0:
+            return
+        w.sfxMask = 0
+        if (m & C.SFX_JUMP) != 0:
+            self.playId(self.sJump, 0.72f)
+        if (m & C.SFX_GEM_FIRE) != 0:
+            self.playId(self.sGemFire, 0.85f)
+        if (m & C.SFX_GEM_WATER) != 0:
+            self.playId(self.sGemWater, 0.85f)
+        if (m & C.SFX_BUTTON) != 0:
+            self.playId(self.sButton, 0.75f)
+        if (m & C.SFX_LEVER) != 0:
+            self.playId(self.sLever, 0.80f)
+        if (m & C.SFX_DEATH) != 0:
+            self.playId(self.sDeath, 0.90f)
+        if (m & C.SFX_CLEAR) != 0:
+            self.playId(self.sClear, 0.92f)
+        if (m & C.SFX_VICTORY) != 0:
+            self.playId(self.sVictory, 0.95f)
+
+    fn release() -> void:
+        if self.pool != null:
+            self.pool.release()

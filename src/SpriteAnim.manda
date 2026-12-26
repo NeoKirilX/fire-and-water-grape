@@ -1,0 +1,398 @@
+package com.grape.firewater
+
+import java.lang.Math
+
+# 100% pure GrapeLang 8-bit procedural pixel-art engine!
+# ZERO PNG images, ZERO external textures, ZERO external shaders on disk.
+object SpriteAnim:
+    # Helper: draws one crisp 8-bit pixel rectangle in world coords
+    fn px(gl: GameGLRenderer, x: f32, y: f32, w: f32, h: f32, argb: i32) -> void:
+        gl.drawColorRect(x, y, w, h, argb)
+
+    # ------------------------------------------------------------------
+    # 8-bit Procedural Temple Backdrop (Forest / Magma / Crystal)
+    # ------------------------------------------------------------------
+    fn drawBg8Bit(gl: GameGLRenderer, theme: i32, t: f32, sx: f32, sy: f32) -> void:
+        val cSky = theme == C.THEME_MAGMA ? (0xFF1A0A08 as i32) : (theme == C.THEME_CRYSTAL ? (0xFF081422 as i32) : (0xFF0D1B14 as i32))
+        val cBand = theme == C.THEME_MAGMA ? (0xFF28100C as i32) : (theme == C.THEME_CRYSTAL ? (0xFF0E2238 as i32) : (0xFF142A1E as i32))
+        val cBrick = theme == C.THEME_MAGMA ? (0xFF341610 as i32) : (theme == C.THEME_CRYSTAL ? (0xFF142F4C as i32) : (0xFF1B3626 as i32))
+        val cPillar = theme == C.THEME_MAGMA ? (0xFF220E0A as i32) : (theme == C.THEME_CRYSTAL ? (0xFF0B1C2E as i32) : (0xFF102218 as i32))
+        val cSpeck = theme == C.THEME_MAGMA ? (0xFFFF7043 as i32) : (theme == C.THEME_CRYSTAL ? (0xFF4FC3F7 as i32) : (0xFF81C784 as i32))
+
+        px(gl, 0.0f, 0.0f, C.WORLD_W, C.WORLD_H, cSky)
+        # Subtle horizontal retro cave gradient bands
+        px(gl, 0.0f, 90.0f, C.WORLD_W, 180.0f, cBand)
+        px(gl, 0.0f, 270.0f, C.WORLD_W, 140.0f, cSky)
+
+        # Distant blocky 8-bit temple pillars
+        for i in 0..5:
+            val bx = 92.0f + (i as f32) * 192.0f + sx * 0.25f
+            px(gl, bx, 32.0f + sy * 0.25f, 44.0f, 468.0f, cPillar)
+            px(gl, bx - 6.0f, 32.0f + sy * 0.25f, 56.0f, 20.0f, cBrick)
+            px(gl, bx - 6.0f, 480.0f + sy * 0.25f, 56.0f, 20.0f, cBrick)
+
+        # Chunky repeating background brick courses (low-contrast for readability)
+        for r in 0..10:
+            val ry = 44.0f + (r as f32) * 46.0f + sy * 0.15f
+            val off = (r & 1) == 0 ? 0.0f : 32.0f
+            for c in 0..14:
+                val rx = 20.0f + off + (c as f32) * 68.0f + sx * 0.15f
+                if ((r * 3 + c) & 3) == 0:
+                    px(gl, rx, ry, 52.0f, 20.0f, cBrick)
+
+        # Floating ambient 8-bit dust / embers / crystal sparkles
+        for k in 0..14:
+            val phase = t * 0.35f + (k as f32) * 0.43f
+            val frac = phase - (Math.floor(phase as f64) as f32)
+            val fx = ((k * 73 + 48) % 880) as f32 + 40.0f
+            val fy = theme == C.THEME_MAGMA ? (480.0f - frac * 420.0f) : (60.0f + frac * 420.0f)
+            val sz = ((k & 1) == 0) ? 4.0f : 3.0f
+            px(gl, fx, fy, sz, sz, cSpeck)
+
+    # ------------------------------------------------------------------
+    # 8-bit Beveled Stone Slab / Block with Theme Trim
+    # ------------------------------------------------------------------
+    fn drawStone8Bit(gl: GameGLRenderer, s: SolidRect, theme: i32, sx: f32, sy: f32) -> void:
+        val x0 = s.x + sx
+        val y0 = s.y + sy
+        val cBase = theme == C.THEME_MAGMA ? (0xFF3E221D as i32) : (theme == C.THEME_CRYSTAL ? (0xFF20384E as i32) : (0xFF2C3E34 as i32))
+        val cDark = theme == C.THEME_MAGMA ? (0xFF21110E as i32) : (theme == C.THEME_CRYSTAL ? (0xFF102030 as i32) : (0xFF18241E as i32))
+        val cHi = theme == C.THEME_MAGMA ? (0xFF6B3E33 as i32) : (theme == C.THEME_CRYSTAL ? (0xFF3F688C as i32) : (0xFF4F6B5B as i32))
+        val cTrim = theme == C.THEME_MAGMA ? (0xFF9E4226 as i32) : (theme == C.THEME_CRYSTAL ? (0xFF4DD0E1 as i32) : (0xFF55A64E as i32))
+        val cTrimHi = theme == C.THEME_MAGMA ? (0xFFFF8A50 as i32) : (theme == C.THEME_CRYSTAL ? (0xFFB2EBF2 as i32) : (0xFF9CCC65 as i32))
+
+        px(gl, x0, y0, s.w, s.h, cBase)
+        # Pixel brick mortar grid
+        val brickW = 28.0f
+        val cols = ((s.w / brickW) as i32)
+        for c in 0..cols:
+            val bx = x0 + (c as f32) * brickW
+            px(gl, bx, y0, 2.0f, s.h, cDark)
+            if s.h > 28.0f:
+                val midY = y0 + 18.0f
+                px(gl, bx, midY, brickW, 2.0f, cDark)
+                px(gl, bx + 14.0f, midY, 2.0f, s.h - 18.0f, cDark)
+        # Highlight top / dark bottom bevel
+        px(gl, x0, y0, s.w, 3.0f, cHi)
+        px(gl, x0, y0 + s.h - 4.0f, s.w, 4.0f, cDark)
+
+        # Theme top trim (moss / glowing magma crust / crystal frost)
+        if s.y > 0.0f && s.w >= 64.0f:
+            val step = 12.0f
+            val n = (s.w / step) as i32
+            for i in 0..n:
+                val tx = x0 + (i as f32) * step
+                val tw = (tx + step > x0 + s.w) ? (x0 + s.w - tx) : step
+                val hang = (i & 3) == 1 ? 6.0f : ((i & 1) == 0 ? 4.0f : 3.0f)
+                px(gl, tx, y0 - 1.0f, tw, hang, cTrim)
+                if (i & 1) == 0:
+                    px(gl, tx + 2.0f, y0 - 1.0f, tw * 0.5f, 2.0f, cTrimHi)
+
+    # ------------------------------------------------------------------
+    # Animated 8-bit Moving Platform / Track ("передвигающаяся дорожка")
+    # ------------------------------------------------------------------
+    fn drawMovingPlatform8Bit(gl: GameGLRenderer, mp: MovingPlatform, t: f32, sx: f32, sy: f32) -> void:
+        # Draw subtle dotted rail track from start to end
+        val cx0 = mp.startX + mp.w * 0.5f + sx
+        val cy0 = mp.startY + mp.h * 0.5f + sy
+        val cx1 = mp.endX + mp.w * 0.5f + sx
+        val cy1 = mp.endY + mp.h * 0.5f + sy
+        for k in 0..9:
+            val frac = (k as f32) / 8.0f
+            val rx = cx0 + (cx1 - cx0) * frac
+            val ry = cy0 + (cy1 - cy0) * frac
+            px(gl, rx - 3.0f, ry - 3.0f, 6.0f, 6.0f, (0xFF2B3A42 as i32))
+            px(gl, rx - 1.5f, ry - 1.5f, 3.0f, 3.0f, (0xFF78909C as i32))
+
+        val x0 = mp.x + sx
+        val y0 = mp.y + sy
+        # Outer dark frame + brass bumpers
+        px(gl, x0 - 2.0f, y0 - 2.0f, mp.w + 4.0f, mp.h + 4.0f, (0xFF151C20 as i32))
+        px(gl, x0, y0, mp.w, mp.h, (0xFF37474F as i32))
+        px(gl, x0, y0, mp.w, 4.0f, (0xFFFFCA28 as i32))
+        px(gl, x0, y0 + mp.h - 3.0f, mp.w, 3.0f, (0xFF263238 as i32))
+        # Left & right end caps
+        px(gl, x0, y0, 8.0f, mp.h, (0xFFFF9800 as i32))
+        px(gl, x0 + mp.w - 8.0f, y0, 8.0f, mp.h, (0xFFFF9800 as i32))
+        px(gl, x0 + 2.0f, y0 + 2.0f, 4.0f, 4.0f, (0xFFFFF59D as i32))
+        px(gl, x0 + mp.w - 6.0f, y0 + 2.0f, 4.0f, 4.0f, (0xFFFFF59D as i32))
+
+        # Scrolling 8-bit direction chevrons showing live travel direction
+        val anim = ((t * 10.0f) as i32) & 3
+        val innerW = mp.w - 20.0f
+        val count = ((innerW / 18.0f) as i32)
+        for i in 0..count:
+            val shift = mp.dx >= 0.0f ? (anim * 2) : ((3 - anim) * 2)
+            val ix = x0 + 12.0f + (i as f32) * 18.0f + (shift as f32) * 0.5f
+            if ix + 6.0f < x0 + mp.w - 10.0f:
+                px(gl, ix, y0 + 6.0f, 6.0f, 4.0f, (0xFF80DEEA as i32))
+                px(gl, ix + 2.0f, y0 + 5.0f, 2.0f, 6.0f, (0xFFE0F7FA as i32))
+
+    # ------------------------------------------------------------------
+    # 8-bit Temple Exit Doors (Fire & Water)
+    # ------------------------------------------------------------------
+    fn drawDoor8Bit(gl: GameGLRenderer, d: DoorTarget, t: f32, sx: f32, sy: f32) -> void:
+        val isFire = d.kind == C.ELEM_FIRE
+        val x0 = d.x + sx
+        val y0 = d.y + sy
+        val cFrame = isFire ? (0xFF8D3A1F as i32) : (0xFF1F547D as i32)
+        val cHi = isFire ? (0xFFFF7043 as i32) : (0xFF4FC3F7 as i32)
+        val cIn = isFire ? (0xFF280A06 as i32) : (0xFF061A2C as i32)
+        val cGlow = isFire ? (0xFFFFAB40 as i32) : (0xFF80D8FF as i32)
+
+        # Stepped 8-bit arch silhouette
+        px(gl, x0 - 4.0f, y0 + 10.0f, d.w + 8.0f, d.h - 10.0f, (0xFF101614 as i32))
+        px(gl, x0 + 2.0f, y0, d.w - 4.0f, 14.0f, (0xFF101614 as i32))
+        px(gl, x0, y0 + 12.0f, d.w, d.h - 12.0f, cFrame)
+        px(gl, x0 + 5.0f, y0 + 4.0f, d.w - 10.0f, 12.0f, cFrame)
+        px(gl, x0 + 4.0f, y0 + 6.0f, d.w - 8.0f, 3.0f, cHi)
+
+        # Dark portal interior (brightens & pulses when player stands inside!)
+        val innerX = x0 + 7.0f
+        val innerY = y0 + 16.0f
+        val innerW = d.w - 14.0f
+        val innerH = d.h - 18.0f
+        px(gl, innerX, innerY, innerW, innerH, cIn)
+        if d.openAmount > 0.05f:
+            val glowH = innerH * d.openAmount
+            val pulse = ((t * 10.0f) as i32) & 1
+            px(gl, innerX + 2.0f, innerY + innerH - glowH, innerW - 4.0f, glowH, pulse == 0 ? cHi : cGlow)
+        # Elemental crest emblem above arch
+        val cx = x0 + d.w * 0.5f
+        px(gl, cx - 5.0f, y0 + 6.0f, 10.0f, 8.0f, cHi)
+        px(gl, cx - 2.0f, y0 + 8.0f, 4.0f, 4.0f, cGlow)
+
+    # ------------------------------------------------------------------
+    # 8-bit Wooden Push-Crate
+    # ------------------------------------------------------------------
+    fn drawCrate8Bit(gl: GameGLRenderer, b: PushBox, sx: f32, sy: f32) -> void:
+        val x0 = b.x + sx
+        val y0 = b.y + sy
+        px(gl, x0, y0, b.w, b.h, (0xFF3E2723 as i32))
+        px(gl, x0 + 3.0f, y0 + 3.0f, b.w - 6.0f, b.h - 6.0f, (0xFF8D6E63 as i32))
+        px(gl, x0 + 5.0f, y0 + 5.0f, b.w - 10.0f, b.h - 10.0f, (0xFF6D4C41 as i32))
+        # Diagonal plank steps
+        for k in 0..5:
+            val d = (k as f32) * 5.0f
+            px(gl, x0 + 6.0f + d, y0 + 6.0f + d, 7.0f, 6.0f, (0xFFA1887F as i32))
+            px(gl, x0 + b.w - 13.0f - d, y0 + 6.0f + d, 7.0f, 6.0f, (0xFF5D4037 as i32))
+        # Brass corner rivets
+        px(gl, x0 + 4.0f, y0 + 4.0f, 4.0f, 4.0f, (0xFFFFCA28 as i32))
+        px(gl, x0 + b.w - 8.0f, y0 + 4.0f, 4.0f, 4.0f, (0xFFFFCA28 as i32))
+        px(gl, x0 + 4.0f, y0 + b.h - 8.0f, 4.0f, 4.0f, (0xFFFFCA28 as i32))
+        px(gl, x0 + b.w - 8.0f, y0 + b.h - 8.0f, 4.0f, 4.0f, (0xFFFFCA28 as i32))
+
+    # ------------------------------------------------------------------
+    # Recessed 8-bit Animated Liquid Pools (Lava / Water / Acid)
+    # ------------------------------------------------------------------
+    fn drawPool8Bit(gl: GameGLRenderer, pool: PoolHazard, t: f32, sx: f32, sy: f32) -> void:
+        val x0 = pool.x + sx
+        val y0 = pool.y + sy
+        val pw = pool.w
+        val ph = pool.h
+        val frame = ((t * 5.5f) as i32) & 3
+
+        px(gl, x0 - 3.0f, y0, 4.0f, ph, (0xFF232B28 as i32))
+        px(gl, x0 + pw - 1.0f, y0, 4.0f, ph, (0xFF232B28 as i32))
+        px(gl, x0, y0, pw, ph, (0xFF0E1311 as i32))
+        px(gl, x0 - 2.0f, y0, 3.0f, 3.0f, (0xFF5A6862 as i32))
+        px(gl, x0 + pw - 1.0f, y0, 3.0f, 3.0f, (0xFF5A6862 as i32))
+
+        var colDeep = (0xFF7A1406 as i32)
+        var colMid = (0xFFE64A0A as i32)
+        var colBright = (0xFFFF9800 as i32)
+        var colCrest = (0xFFFFEE58 as i32)
+        if pool.kind == C.POOL_WATER:
+            colDeep = (0xFF0A3264 as i32)
+            colMid = (0xFF0288D1 as i32)
+            colBright = (0xFF29B6F6 as i32)
+            colCrest = (0xFFD8F6FF as i32)
+        elif pool.kind == C.POOL_ACID:
+            colDeep = (0xFF0C3B14 as i32)
+            colMid = (0xFF2E9E24 as i32)
+            colBright = (0xFF76FF03 as i32)
+            colCrest = (0xFFD8FF82 as i32)
+
+        val stepX = 6.0f
+        val cols = (pw / stepX) as i32
+        val baseTop = y0 + 4.0f
+        for c in 0..cols:
+            val cx = x0 + (c as f32) * stepX
+            val cw = (cx + stepX > x0 + pw) ? (x0 + pw - cx) : stepX
+            val waveIdx = (c + frame) & 3
+            val waveOff = waveIdx == 0 ? -2.0f : (waveIdx == 2 ? 1.5f : 0.0f)
+            val surfY = baseTop + waveOff
+            val bodyH = (y0 + ph) - surfY
+            if bodyH > 2.0f:
+                px(gl, cx, y0 + ph - 6.0f, cw, 6.0f, colDeep)
+                px(gl, cx, surfY, cw, bodyH - 5.0f, colMid)
+                val crestCol = ((c + frame * 2) & 3) == 0 ? colCrest : colBright
+                px(gl, cx, surfY, cw, 3.0f, crestCol)
+                val speck = (c * 3 + frame) & 5
+                if speck == 0:
+                    px(gl, cx + 1.0f, surfY + 5.0f, 3.0f, 3.0f, colBright)
+                elif speck == 3:
+                    px(gl, cx + 1.0f, surfY + 9.0f, 4.0f, 2.0f, colDeep)
+
+        for b in 0..3:
+            val phase = ((t * 1.4f) + (b as f32) * 0.37f)
+            val frac = phase - (Math.floor(phase as f64) as f32)
+            val bx = x0 + 10.0f + ((b * 29 + frame * 7) % ((pw as i32) - 20)) as f32
+            val by = baseTop - 1.0f - frac * 10.0f
+            val bsz = frac < 0.5f ? 4.0f : 3.0f
+            val bcol = frac < 0.65f ? colCrest : colBright
+            px(gl, bx, by, bsz, bsz, bcol)
+
+    # ------------------------------------------------------------------
+    # Animated 8-bit Characters (Fireboy & Watergirl)
+    # Idle breathe + blink, 4-frame run cycle, jump tuck, fall pose,
+    # animated dancing flame hair / swaying droplet ponytail, and
+    # celebratory bounce when standing at exit door!
+    # ------------------------------------------------------------------
+    fn drawChar8Bit(gl: GameGLRenderer, pl: PlayerEntity, t: f32, sx: f32, sy: f32) -> void:
+        if !pl.alive:
+            return
+        val isFire = pl.elem == C.ELEM_FIRE
+        val facingRight = pl.facing >= 0.0f
+        val p = 3.0f
+        val originX = pl.x + C.PLAYER_W * 0.5f - 5.0f * p + sx
+        val originY = pl.y + C.PLAYER_H - 16.0f * p + sy
+
+        val running = pl.onGround && (pl.vx > 8.0f || pl.vx < -8.0f)
+        val jumping = !pl.onGround && pl.vy < -20.0f
+        val falling = !pl.onGround && pl.vy > 40.0f
+        val cheering = pl.atDoor && pl.onGround && !running
+        val runFrame = ((t * 12.0f) as i32) & 3
+        val hairFrame = ((t * 9.0f) as i32) & 3
+        val blink = (((t * 1.15f) as i32) & 7) == 0 && (t - (Math.floor(t as f64) as f32)) < 0.14f
+        val idleBob = cheering ? -Math.abs(Math.sin((t * 10.0f) as f64) as f32) * 5.0f : ((!running && pl.onGround && (((t * 2.8f) as i32) & 1) == 1) ? 1.5f : 0.0f)
+
+        val cOut = isFire ? (0xFF3A0D08 as i32) : (0xFF0A2438 as i32)
+        val cDark = isFire ? (0xFFB71C1C as i32) : (0xFF0277BD as i32)
+        val cMain = isFire ? (0xFFFF5722 as i32) : (0xFF29B6F6 as i32)
+        val cLight = isFire ? (0xFFFFA726 as i32) : (0xFF81D4FA as i32)
+        val cCrest = isFire ? (0xFFFFEB3B as i32) : (0xFFE1F5FE as i32)
+        val cEye = (0xFFFFFFFF as i32)
+        val cPupil = (0xFF14181E as i32)
+
+        val yB = originY + idleBob
+
+        # --- Ground contact pixel shadow ---
+        if pl.onGround:
+            px(gl, originX + 5.0f, originY + 15.8f * p, 20.0f, 3.0f, (0x66000000 as i32))
+
+        # --- Animated 8-bit Flame / Droplet Hair Crown ---
+        if isFire:
+            val h1 = hairFrame == 0 ? 0.0f : (hairFrame == 2 ? 1.0f : 0.5f)
+            val h2 = hairFrame == 1 ? 0.0f : (hairFrame == 3 ? 1.0f : 0.5f)
+            drawPix(gl, originX, yB, p, 3.0f, 1.0f - h1, 2.0f, 2.0f, facingRight, cMain)
+            drawPix(gl, originX, yB, p, 5.0f, 0.0f + h2, 2.0f, 3.0f, facingRight, cLight)
+            drawPix(gl, originX, yB, p, 1.0f, 2.0f, 2.0f, 2.0f, facingRight, cLight)
+            drawPix(gl, originX, yB, p, 7.0f, 2.0f, 2.0f, 2.0f, facingRight, cMain)
+            drawPix(gl, originX, yB, p, 4.0f, 2.0f, 2.0f, 2.0f, facingRight, cCrest)
+            val tipX = (hairFrame & 1) == 0 ? 4.0f : 6.0f
+            drawPix(gl, originX, yB, p, tipX, -0.5f - (falling ? 1.0f : 0.0f), 1.0f, 1.0f, facingRight, cCrest)
+        else:
+            val sw = hairFrame == 0 ? 0.0f : (hairFrame == 2 ? 1.0f : 0.4f)
+            drawPix(gl, originX, yB, p, 3.0f, 1.0f, 4.0f, 3.0f, facingRight, cMain)
+            drawPix(gl, originX, yB, p, 4.0f, 0.0f + sw * 0.5f, 2.0f, 2.0f, facingRight, cLight)
+            val tailX = running ? 0.0f : (1.0f + sw * 0.4f)
+            val tailY = falling ? 0.5f : 2.0f
+            drawPix(gl, originX, yB, p, tailX, tailY, 2.0f, 2.0f, facingRight, cMain)
+            drawPix(gl, originX, yB, p, tailX - 0.8f, tailY + 1.0f, 1.0f, 1.0f, facingRight, cCrest)
+            drawPix(gl, originX, yB, p, 3.0f, 2.0f, 1.0f, 1.0f, facingRight, cCrest)
+
+        # --- Head ---
+        drawPix(gl, originX, yB, p, 2.0f, 3.0f, 6.0f, 1.0f, facingRight, cOut)
+        drawPix(gl, originX, yB, p, 1.0f, 4.0f, 8.0f, 5.0f, facingRight, cOut)
+        drawPix(gl, originX, yB, p, 2.0f, 4.0f, 6.0f, 5.0f, facingRight, cMain)
+        drawPix(gl, originX, yB, p, 2.0f, 4.0f, 3.0f, 1.0f, facingRight, cLight)
+        drawPix(gl, originX, yB, p, 2.0f, 8.0f, 6.0f, 1.0f, facingRight, cDark)
+
+        if blink:
+            drawPix(gl, originX, yB, p, 3.0f, 6.5f, 2.0f, 0.6f, facingRight, cOut)
+            drawPix(gl, originX, yB, p, 6.0f, 6.5f, 2.0f, 0.6f, facingRight, cOut)
+        else:
+            drawPix(gl, originX, yB, p, 3.0f, 5.0f, 2.0f, 2.0f, facingRight, cEye)
+            drawPix(gl, originX, yB, p, 6.0f, 5.0f, 2.0f, 2.0f, facingRight, cEye)
+            drawPix(gl, originX, yB, p, 4.0f, 5.5f, 1.0f, 1.5f, facingRight, cPupil)
+            drawPix(gl, originX, yB, p, 7.0f, 5.5f, 1.0f, 1.5f, facingRight, cPupil)
+
+        # --- Torso ---
+        drawPix(gl, originX, yB, p, 2.0f, 9.0f, 6.0f, 4.0f, facingRight, cOut)
+        drawPix(gl, originX, yB, p, 3.0f, 9.0f, 4.0f, 3.5f, facingRight, cMain)
+        drawPix(gl, originX, yB, p, 3.0f, 9.0f, 2.0f, 2.0f, facingRight, cLight)
+        drawPix(gl, originX, yB, p, 4.5f, 10.2f, 1.0f, 1.2f, facingRight, cCrest)
+
+        # --- Arms (cheer up at door / jump / run swing / idle) ---
+        if cheering || jumping || falling:
+            drawPix(gl, originX, yB, p, 0.5f, 6.8f, 1.5f, 3.5f, facingRight, cMain)
+            drawPix(gl, originX, yB, p, 8.0f, 6.8f, 1.5f, 3.5f, facingRight, cMain)
+        elif running:
+            val armShift = (runFrame == 0 || runFrame == 1) ? -1.0f : 1.0f
+            drawPix(gl, originX, yB, p, 1.0f, 9.5f + armShift * 0.6f, 1.2f, 3.0f, facingRight, cDark)
+            drawPix(gl, originX, yB, p, 7.8f, 9.5f - armShift * 0.6f, 1.2f, 3.0f, facingRight, cLight)
+        else:
+            drawPix(gl, originX, yB, p, 1.0f, 9.5f, 1.2f, 3.0f, facingRight, cDark)
+            drawPix(gl, originX, yB, p, 7.8f, 9.5f, 1.2f, 3.0f, facingRight, cMain)
+
+        # --- Legs ---
+        if jumping:
+            drawPix(gl, originX, yB, p, 2.5f, 12.5f, 2.0f, 2.5f, facingRight, cDark)
+            drawPix(gl, originX, yB, p, 5.5f, 12.0f, 2.0f, 2.5f, facingRight, cMain)
+        elif falling:
+            drawPix(gl, originX, yB, p, 2.0f, 12.5f, 2.0f, 3.5f, facingRight, cDark)
+            drawPix(gl, originX, yB, p, 6.0f, 12.5f, 2.0f, 3.5f, facingRight, cMain)
+        elif running:
+            val lOff = runFrame == 0 ? -1.5f : (runFrame == 2 ? 1.5f : 0.0f)
+            val rOff = -lOff
+            drawPix(gl, originX, yB, p, 2.5f + lOff, 13.0f, 2.0f, 3.0f, facingRight, cDark)
+            drawPix(gl, originX, yB, p, 5.5f + rOff, 13.0f, 2.0f, 3.0f, facingRight, cMain)
+        else:
+            drawPix(gl, originX, yB, p, 2.5f, 13.0f, 2.0f, 3.0f, facingRight, cDark)
+            drawPix(gl, originX, yB, p, 5.5f, 13.0f, 2.0f, 3.0f, facingRight, cMain)
+
+    fn drawPix(gl: GameGLRenderer, ox: f32, oy: f32, p: f32, gx: f32, gy: f32, gw: f32, gh: f32, right: bool, col: i32) -> void:
+        val lx = right ? gx : (10.0f - gx - gw)
+        gl.drawColorRect(ox + lx * p, oy + gy * p, gw * p, gh * p, col)
+
+    # ------------------------------------------------------------------
+    # Animated 8-bit Wall Torch & Spinning Gem Sparkle
+    # ------------------------------------------------------------------
+    fn drawTorch8Bit(gl: GameGLRenderer, x: f32, y: f32, t: f32, phase: f32) -> void:
+        val f = ((t * 9.0f + phase) as i32) & 3
+        px(gl, x - 3.0f, y - 4.0f, 6.0f, 28.0f, (0xFF4E342E as i32))
+        px(gl, x - 1.0f, y - 2.0f, 2.0f, 24.0f, (0xFF795548 as i32))
+        px(gl, x - 8.0f, y - 8.0f, 16.0f, 6.0f, (0xFF455A64 as i32))
+        px(gl, x - 6.0f, y - 4.0f, 12.0f, 4.0f, (0xFF263238 as i32))
+        val sw = f == 0 ? -2.0f : (f == 2 ? 2.0f : 0.0f)
+        px(gl, x - 6.0f, y - 16.0f, 12.0f, 9.0f, (0xFFFF5722 as i32))
+        px(gl, x - 4.0f + sw * 0.5f, y - 22.0f, 8.0f, 8.0f, (0xFFFF9800 as i32))
+        px(gl, x - 3.0f + sw, y - 26.0f, 6.0f, 5.0f, (0xFFFFEB3B as i32))
+        px(gl, x - 2.0f, y - 15.0f, 4.0f, 6.0f, (0xFFFFF59D as i32))
+
+    fn drawGem8Bit(gl: GameGLRenderer, gem: GemItem, t: f32, sx: f32, sy: f32) -> void:
+        if gem.collected:
+            return
+        val isFire = gem.kind == C.ELEM_FIRE
+        val bob = (Math.sin((t * 3.8f + gem.bobPhase) as f64) as f32) * 4.5f
+        val cx = gem.x + sx
+        val cy = gem.y + bob + sy
+        val f = ((t * 5.0f + gem.bobPhase) as i32) & 3
+        val wScale = f == 1 || f == 3 ? 0.72f : (f == 2 ? 0.50f : 1.0f)
+
+        val cOut = isFire ? (0xFF4A0A06 as i32) : (0xFF062040 as i32)
+        val cDk = isFire ? (0xFFC62828 as i32) : (0xFF0277BD as i32)
+        val cMd = isFire ? (0xFFFF3D00 as i32) : (0xFF03A9F4 as i32)
+        val cHi = isFire ? (0xFFFFD54F as i32) : (0xFFE1F5FE as i32)
+
+        val hw = 10.0f * wScale
+        px(gl, cx - hw - 2.0f, cy - 5.0f, (hw + 2.0f) * 2.0f, 10.0f, cOut)
+        px(gl, cx - hw * 0.6f - 2.0f, cy - 10.0f, (hw * 0.6f + 2.0f) * 2.0f, 20.0f, cOut)
+        px(gl, cx - 2.5f, cy - 14.0f, 5.0f, 28.0f, cOut)
+
+        px(gl, cx - hw, cy - 4.0f, hw * 2.0f, 8.0f, cMd)
+        px(gl, cx - hw * 0.55f, cy - 9.0f, hw * 1.1f, 18.0f, cMd)
+        px(gl, cx - 1.5f, cy - 12.0f, 3.0f, 24.0f, cHi)
+        px(gl, cx, cy - 4.0f, hw, 8.0f, cDk)
+        px(gl, cx - hw * 0.5f, cy - 7.0f, 3.0f, 4.0f, (0xFFFFFFFF as i32))

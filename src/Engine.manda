@@ -1,0 +1,642 @@
+package com.grape.firewater
+
+object Engine:
+    fn dirX(idx: i32, total: i32) -> f32:
+        val t = ((idx * 8) / (total > 0 ? total : 1)) & 7
+        when t:
+            0 -> return 1.0f
+            1 -> return 0.707f
+            2 -> return 0.0f
+            3 -> return -0.707f
+            4 -> return -1.0f
+            5 -> return -0.707f
+            6 -> return 0.0f
+            else -> return 0.707f
+
+    fn dirY(idx: i32, total: i32) -> f32:
+        val t = ((idx * 8) / (total > 0 ? total : 1)) & 7
+        when t:
+            0 -> return 0.0f
+            1 -> return 0.707f
+            2 -> return 1.0f
+            3 -> return 0.707f
+            4 -> return 0.0f
+            5 -> return -0.707f
+            6 -> return -1.0f
+            else -> return -0.707f
+
+    fn approxHypot(dx: f32, dy: f32) -> f32:
+        val adx = dx < 0.0f ? -dx : dx
+        val ady = dy < 0.0f ? -dy : dy
+        val mx = adx > ady ? adx : ady
+        val mn = adx > ady ? ady : adx
+        return mx + 0.414f * mn
+
+    fn overlaps(ax: f32, ay: f32, aw: f32, ah: f32, bx: f32, by: f32, bw: f32, bh: f32) -> bool:
+        return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by
+
+    fn moveToward(cur: f32, target: f32, maxDelta: f32) -> f32:
+        val diff = target - cur
+        if diff > maxDelta:
+            return cur + maxDelta
+        if diff < -maxDelta:
+            return cur - maxDelta
+        return target
+
+    fn burst(w: GameWorld, x: f32, y: f32, count: i32, colorA: i32, colorB: i32, speed: f32) -> void:
+        for i in 0..count:
+            val spd = speed * (0.35f + w.nextRand01() * 0.85f)
+            val jitter = (w.nextRand01() - 0.5f) * 35.0f
+            val vx = dirX(i, count) * spd + jitter
+            val vy = dirY(i, count) * spd - 45.0f
+            val life = 0.28f + w.nextRand01() * 0.35f
+            val sz = 3.2f + w.nextRand01() * 3.8f
+            val col = (i & 1) == 0 ? colorA : colorB
+            w.spawnParticle(x, y, vx, vy, life, sz, col)
+
+    fn startGame(w: GameWorld, levelIdx: i32) -> void:
+        w.deaths = 0
+        Levels.load(w, levelIdx)
+        w.phase = C.PHASE_PLAYING
+
+    fn restartLevel(w: GameWorld) -> void:
+        Levels.load(w, w.levelIndex)
+        w.phase = C.PHASE_PLAYING
+
+    fn nextLevel(w: GameWorld) -> void:
+        if w.levelIndex + 1 < C.MAX_LEVELS:
+            Levels.load(w, w.levelIndex + 1)
+            w.phase = C.PHASE_PLAYING
+        else:
+            w.phase = C.PHASE_VICTORY
+
+    fn isGroupActive(w: GameWorld, group: i32) -> bool:
+        val _buttons = w.buttons
+        val _n_buttons = _buttons.size()
+        for i in 0.._n_buttons:
+            val b = _buttons.get(i) as ButtonPlate
+            if b.group == group && b.pressed:
+                return true
+        val _levers = w.levers
+        val _n_levers = _levers.size()
+        for i in 0.._n_levers:
+            val lv = _levers.get(i) as LeverSwitch
+            if lv.group == group && lv.toggled:
+                return true
+        return false
+
+    fn updateParticles(w: GameWorld, dt: f32) -> void:
+        val _particles = w.particles
+        val _n_particles = _particles.size()
+        for i in 0.._n_particles:
+            val p = _particles.get(i) as Particle
+            if p.active:
+                p.life -= dt
+                if p.life <= 0.0f:
+                    p.active = false
+                else:
+                    p.x += p.vx * dt
+                    p.y += p.vy * dt
+                    p.vy += 210.0f * dt
+
+    fn spawnAmbient(w: GameWorld, dt: f32) -> void:
+        w.ambientTimer += dt
+        if w.ambientTimer < 0.11f:
+            return
+        w.ambientTimer = 0.0f
+        if w.fire.alive:
+            val fx = w.fire.x + 6.0f + w.nextRand01() * 16.0f
+            val fy = w.fire.y + 4.0f
+            w.spawnParticle(fx, fy, (w.nextRand01() - 0.5f) * 26.0f, -45.0f - w.nextRand01() * 30.0f, 0.48f, 3.0f, (0xFFFF8F24 as i32))
+        if w.water.alive:
+            val wx = w.water.x + 6.0f + w.nextRand01() * 16.0f
+            val wy = w.water.y + 6.0f
+            w.spawnParticle(wx, wy, (w.nextRand01() - 0.5f) * 22.0f, -32.0f - w.nextRand01() * 24.0f, 0.50f, 2.8f, (0xFF64E6FF as i32))
+
+    fn resolveSolidX(x: f32, y: f32, pw: f32, ph: f32, vx: f32, w: GameWorld) -> f32:
+        var nx = x
+        val hy = y + 2.5f
+        val hh = ph - 5.0f
+        val _solids = w.solids
+        val _n_solids = _solids.size()
+        for i in 0.._n_solids:
+            val s = _solids.get(i) as SolidRect
+            if overlaps(nx, hy, pw, hh, s.x, s.y, s.w, s.h):
+                if vx > 0.0f:
+                    nx = s.x - pw
+                elif vx < 0.0f:
+                    nx = s.x + s.w
+        val _gates = w.gates
+        val _n_gates = _gates.size()
+        for i in 0.._n_gates:
+            val g = _gates.get(i) as MovingGate
+            if overlaps(nx, hy, pw, hh, g.x, g.y, g.w, g.h):
+                if vx > 0.0f:
+                    nx = g.x - pw
+                elif vx < 0.0f:
+                    nx = g.x + g.w
+        val _platforms = w.platforms
+        val _n_platforms = _platforms.size()
+        for i in 0.._n_platforms:
+            val mp = _platforms.get(i) as MovingPlatform
+            if overlaps(nx, hy, pw, hh, mp.x, mp.y, mp.w, mp.h):
+                if vx > 0.0f:
+                    nx = mp.x - pw
+                elif vx < 0.0f:
+                    nx = mp.x + mp.w
+        if nx < C.WALL_W:
+            nx = C.WALL_W
+        if nx > C.WORLD_W - C.WALL_W - pw:
+            nx = C.WORLD_W - C.WALL_W - pw
+        return nx
+
+    fn stepBox(w: GameWorld, b: PushBox, dt: f32) -> void:
+        b.vy += C.GRAVITY * dt
+        if b.vy > C.MAX_FALL:
+            b.vy = C.MAX_FALL
+
+        b.x += b.vx * dt
+        b.x = resolveSolidX(b.x, b.y, b.w, b.h, b.vx, w)
+        b.vx *= 0.72f
+        if b.vx > -4.0f && b.vx < 4.0f:
+            b.vx = 0.0f
+
+        b.onGround = false
+        b.y += b.vy * dt
+        val _solids = w.solids
+        val _n_solids = _solids.size()
+        for i in 0.._n_solids:
+            val s = _solids.get(i) as SolidRect
+            if overlaps(b.x, b.y, b.w, b.h, s.x, s.y, s.w, s.h):
+                if b.vy >= 0.0f:
+                    b.y = s.y - b.h
+                    b.vy = 0.0f
+                    b.onGround = true
+                elif b.vy < 0.0f:
+                    b.y = s.y + s.h
+                    b.vy = 0.0f
+        val _gates = w.gates
+        val _n_gates = _gates.size()
+        for i in 0.._n_gates:
+            val g = _gates.get(i) as MovingGate
+            if overlaps(b.x, b.y, b.w, b.h, g.x, g.y, g.w, g.h):
+                if b.vy >= 0.0f:
+                    b.y = g.y - b.h
+                    b.vy = 0.0f
+                    b.onGround = true
+                elif b.vy < 0.0f:
+                    b.y = g.y + g.h
+                    b.vy = 0.0f
+        val _platforms = w.platforms
+        val _n_platforms = _platforms.size()
+        for i in 0.._n_platforms:
+            val mp = _platforms.get(i) as MovingPlatform
+            if overlaps(b.x, b.y, b.w, b.h, mp.x, mp.y, mp.w, mp.h):
+                if b.vy >= 0.0f:
+                    b.y = mp.y - b.h
+                    b.vy = 0.0f
+                    b.onGround = true
+                elif b.vy < 0.0f:
+                    b.y = mp.y + mp.h
+                    b.vy = 0.0f
+
+    fn updateButtonsAndLevers(w: GameWorld, dt: f32) -> void:
+        val _buttons = w.buttons
+        val _n_buttons = _buttons.size()
+        for i in 0.._n_buttons:
+            val btn = _buttons.get(i) as ButtonPlate
+            var isDown = false
+            val bx = btn.x - 2.0f
+            val by = btn.y - 6.0f
+            val bw = btn.w + 4.0f
+            val bh = btn.h + 10.0f
+            if w.fire.alive && overlaps(w.fire.x, w.fire.y, C.PLAYER_W, C.PLAYER_H, bx, by, bw, bh):
+                isDown = true
+            if w.water.alive && overlaps(w.water.x, w.water.y, C.PLAYER_W, C.PLAYER_H, bx, by, bw, bh):
+                isDown = true
+            val _boxes = w.boxes
+            val _n_boxes = _boxes.size()
+            for j in 0.._n_boxes:
+                val box = _boxes.get(j) as PushBox
+                if overlaps(box.x, box.y, box.w, box.h, bx, by, bw, bh):
+                    isDown = true
+            if btn.pressed != isDown && isDown:
+                w.sfxMask = w.sfxMask | C.SFX_BUTTON
+            btn.pressed = isDown
+
+        val _levers = w.levers
+        val _n_levers = _levers.size()
+        for i in 0.._n_levers:
+            val lv = _levers.get(i) as LeverSwitch
+            if lv.cooldown > 0.0f:
+                lv.cooldown -= dt
+            if lv.cooldown <= 0.0f:
+                val hitFire = w.fire.alive && overlaps(w.fire.x, w.fire.y, C.PLAYER_W, C.PLAYER_H, lv.x - 4.0f, lv.y, lv.w + 8.0f, lv.h)
+                val hitWater = w.water.alive && overlaps(w.water.x, w.water.y, C.PLAYER_W, C.PLAYER_H, lv.x - 4.0f, lv.y, lv.w + 8.0f, lv.h)
+                if hitFire || hitWater:
+                    lv.toggled = !lv.toggled
+                    lv.cooldown = 0.72f
+                    w.sfxMask = w.sfxMask | C.SFX_LEVER
+                    burst(w, lv.x + 14.0f, lv.y + 10.0f, 12, lv.colorArgb, (0xFFFFFFFF as i32), 125.0f)
+
+    fn updateGates(w: GameWorld, dt: f32) -> void:
+        val _gates = w.gates
+        val _n_gates = _gates.size()
+        for i in 0.._n_gates:
+            val g = _gates.get(i) as MovingGate
+            val active = isGroupActive(w, g.group)
+            val tx = active ? g.openX : g.closedX
+            val ty = active ? g.openY : g.closedY
+            val oldX = g.x
+            val oldY = g.y
+            g.x = moveToward(g.x, tx, g.speed * dt)
+            g.y = moveToward(g.y, ty, g.speed * dt)
+            g.dx = g.x - oldX
+            g.dy = g.y - oldY
+
+            if g.horizontal && (g.dx != 0.0f || g.dy != 0.0f):
+                if w.fire.alive && w.fire.onGround && overlaps(w.fire.x, w.fire.y + 2.0f, C.PLAYER_W, C.PLAYER_H + 2.0f, oldX, oldY - 2.0f, g.w, 6.0f):
+                    w.fire.x += g.dx
+                    w.fire.y += g.dy
+                if w.water.alive && w.water.onGround && overlaps(w.water.x, w.water.y + 2.0f, C.PLAYER_W, C.PLAYER_H + 2.0f, oldX, oldY - 2.0f, g.w, 6.0f):
+                    w.water.x += g.dx
+                    w.water.y += g.dy
+
+    fn updatePlatforms(w: GameWorld, dt: f32) -> void:
+        val _platforms = w.platforms
+        val _n_platforms = _platforms.size()
+        val _boxes = w.boxes
+        val _n_boxes = _boxes.size()
+        for i in 0.._n_platforms:
+            val mp = _platforms.get(i) as MovingPlatform
+            if mp.pauseTimer > 0.0f:
+                mp.pauseTimer -= dt
+                mp.dx = 0.0f
+                mp.dy = 0.0f
+            else:
+                val tx = mp.goingToEnd ? mp.endX : mp.startX
+                val ty = mp.goingToEnd ? mp.endY : mp.startY
+                val rx = tx - mp.x
+                val ry = ty - mp.y
+                val dist = approxHypot(rx, ry)
+                val maxStep = mp.speed * dt
+                val oldX = mp.x
+                val oldY = mp.y
+                if dist <= maxStep || dist < 0.5f:
+                    mp.x = tx
+                    mp.y = ty
+                    mp.goingToEnd = !mp.goingToEnd
+                    mp.pauseTimer = mp.pauseTime
+                else:
+                    mp.x += (rx / dist) * maxStep
+                    mp.y += (ry / dist) * maxStep
+                mp.dx = mp.x - oldX
+                mp.dy = mp.y - oldY
+
+                if mp.dx != 0.0f || mp.dy != 0.0f:
+                    if w.fire.alive && w.fire.onGround && overlaps(w.fire.x, w.fire.y + 2.0f, C.PLAYER_W, C.PLAYER_H + 3.0f, oldX, oldY - 3.0f, mp.w, 8.0f):
+                        w.fire.x += mp.dx
+                        w.fire.y += mp.dy
+                    if w.water.alive && w.water.onGround && overlaps(w.water.x, w.water.y + 2.0f, C.PLAYER_W, C.PLAYER_H + 3.0f, oldX, oldY - 3.0f, mp.w, 8.0f):
+                        w.water.x += mp.dx
+                        w.water.y += mp.dy
+                    for j in 0.._n_boxes:
+                        val box = _boxes.get(j) as PushBox
+                        if box.onGround && overlaps(box.x, box.y + 2.0f, box.w, box.h + 3.0f, oldX, oldY - 3.0f, mp.w, 8.0f):
+                            box.x += mp.dx
+                            box.y += mp.dy
+
+    fn killPlayer(w: GameWorld, p: PlayerEntity) -> void:
+        if !p.alive:
+            return
+        p.alive = false
+        w.deaths += 1
+        w.shakeTimer = 0.36f
+        w.deathDelay = 0.68f
+        w.sfxMask = w.sfxMask | C.SFX_DEATH
+        if p.elem == C.ELEM_FIRE:
+            burst(w, p.x + 14.0f, p.y + 20.0f, 28, (0xFFFF6D1A as i32), (0xFFFFEE58 as i32), 210.0f)
+        else:
+            burst(w, p.x + 14.0f, p.y + 20.0f, 28, (0xFF29B6F6 as i32), (0xFFE1F5FE as i32), 210.0f)
+
+    fn stepPlayer(w: GameWorld, p: PlayerEntity, dt: f32) -> void:
+        if !p.alive:
+            return
+
+        var targetVx = 0.0f
+        if p.moveLeft && !p.moveRight:
+            targetVx = -C.MOVE_VX
+            p.facing = -1.0f
+        elif p.moveRight && !p.moveLeft:
+            targetVx = C.MOVE_VX
+            p.facing = 1.0f
+        p.vx = targetVx
+
+        if p.vx != 0.0f && p.onGround:
+            p.walkTime += dt * 11.5f
+        else:
+            p.walkTime = 0.0f
+
+        if p.onGround:
+            p.coyote = 0.13f
+        elif p.coyote > 0.0f:
+            p.coyote -= dt
+
+        if p.wantJump:
+            p.wantJump = false
+            if p.coyote > 0.0f:
+                p.vy = C.JUMP_VY
+                p.onGround = false
+                p.coyote = 0.0f
+                w.sfxMask = w.sfxMask | C.SFX_JUMP
+                val dustCol = p.elem == C.ELEM_FIRE ? (0xFFFFAB40 as i32) : (0xFF81D4FA as i32)
+                burst(w, p.x + C.PLAYER_W * 0.5f, p.y + C.PLAYER_H, 6, dustCol, (0xFFD7CCC8 as i32), 75.0f)
+
+        p.vy += C.GRAVITY * dt
+        if p.vy > C.MAX_FALL:
+            p.vy = C.MAX_FALL
+
+        p.x += p.vx * dt
+        val hy = p.y + 2.5f
+        val hh = C.PLAYER_H - 5.0f
+        val _solids = w.solids
+        val _n_solids = _solids.size()
+        for i in 0.._n_solids:
+            val s = _solids.get(i) as SolidRect
+            if overlaps(p.x, hy, C.PLAYER_W, hh, s.x, s.y, s.w, s.h):
+                if p.vx > 0.0f:
+                    p.x = s.x - C.PLAYER_W
+                elif p.vx < 0.0f:
+                    p.x = s.x + s.w
+        val _gates = w.gates
+        val _n_gates = _gates.size()
+        for i in 0.._n_gates:
+            val g = _gates.get(i) as MovingGate
+            if overlaps(p.x, hy, C.PLAYER_W, hh, g.x, g.y, g.w, g.h):
+                if p.vx > 0.0f:
+                    p.x = g.x - C.PLAYER_W
+                elif p.vx < 0.0f:
+                    p.x = g.x + g.w
+        val _platforms = w.platforms
+        val _n_platforms = _platforms.size()
+        for i in 0.._n_platforms:
+            val mp = _platforms.get(i) as MovingPlatform
+            if overlaps(p.x, hy, C.PLAYER_W, hh, mp.x, mp.y, mp.w, mp.h):
+                if p.vx > 0.0f:
+                    p.x = mp.x - C.PLAYER_W
+                elif p.vx < 0.0f:
+                    p.x = mp.x + mp.w
+
+        val _boxes = w.boxes
+        val _n_boxes = _boxes.size()
+        for i in 0.._n_boxes:
+            val b = _boxes.get(i) as PushBox
+            if overlaps(p.x, hy, C.PLAYER_W, hh, b.x, b.y, b.w, b.h):
+                if p.vx > 0.0f:
+                    b.x = p.x + C.PLAYER_W
+                    b.vx = 135.0f
+                    b.x = resolveSolidX(b.x, b.y, b.w, b.h, 1.0f, w)
+                    if p.x + C.PLAYER_W > b.x:
+                        p.x = b.x - C.PLAYER_W
+                elif p.vx < 0.0f:
+                    b.x = p.x - b.w
+                    b.vx = -135.0f
+                    b.x = resolveSolidX(b.x, b.y, b.w, b.h, -1.0f, w)
+                    if p.x < b.x + b.w:
+                        p.x = b.x + b.w
+
+        if p.x < C.WALL_W:
+            p.x = C.WALL_W
+        if p.x > C.WORLD_W - C.WALL_W - C.PLAYER_W:
+            p.x = C.WORLD_W - C.WALL_W - C.PLAYER_W
+
+        p.onGround = false
+        p.y += p.vy * dt
+        for i in 0.._n_solids:
+            val s = _solids.get(i) as SolidRect
+            if overlaps(p.x, p.y, C.PLAYER_W, C.PLAYER_H, s.x, s.y, s.w, s.h):
+                if p.vy >= 0.0f:
+                    p.y = s.y - C.PLAYER_H
+                    p.vy = 0.0f
+                    p.onGround = true
+                elif p.vy < 0.0f:
+                    p.y = s.y + s.h
+                    p.vy = 0.0f
+        for i in 0.._n_gates:
+            val g = _gates.get(i) as MovingGate
+            if overlaps(p.x, p.y, C.PLAYER_W, C.PLAYER_H, g.x, g.y, g.w, g.h):
+                if p.vy >= 0.0f:
+                    p.y = g.y - C.PLAYER_H
+                    p.vy = 0.0f
+                    p.onGround = true
+                elif p.vy < 0.0f:
+                    p.y = g.y + g.h
+                    p.vy = 0.0f
+        for i in 0.._n_platforms:
+            val mp = _platforms.get(i) as MovingPlatform
+            if overlaps(p.x, p.y, C.PLAYER_W, C.PLAYER_H, mp.x, mp.y, mp.w, mp.h):
+                if p.vy >= 0.0f:
+                    p.y = mp.y - C.PLAYER_H
+                    p.vy = 0.0f
+                    p.onGround = true
+                elif p.vy < 0.0f:
+                    p.y = mp.y + mp.h
+                    p.vy = 0.0f
+        for i in 0.._n_boxes:
+            val b = _boxes.get(i) as PushBox
+            if overlaps(p.x, p.y, C.PLAYER_W, C.PLAYER_H, b.x, b.y, b.w, b.h):
+                if p.vy >= 0.0f:
+                    p.y = b.y - C.PLAYER_H
+                    p.vy = 0.0f
+                    p.onGround = true
+                elif p.vy < 0.0f:
+                    p.y = b.y + b.h
+                    p.vy = 0.0f
+
+        # Forgiving recessed hazard hitbox matching flush floor basin!
+        val _pools = w.pools
+        val _n_pools = _pools.size()
+        for i in 0.._n_pools:
+            val pool = _pools.get(i) as PoolHazard
+            if overlaps(p.x + 6.0f, p.y + C.PLAYER_H - 9.0f, C.PLAYER_W - 12.0f, 10.0f, pool.x + 8.0f, pool.y - 3.0f, pool.w - 16.0f, 14.0f):
+                if pool.kind == C.POOL_ACID:
+                    killPlayer(w, p)
+                    return
+                if pool.kind == C.POOL_FIRE && p.elem == C.ELEM_WATER:
+                    killPlayer(w, p)
+                    return
+                if pool.kind == C.POOL_WATER && p.elem == C.ELEM_FIRE:
+                    killPlayer(w, p)
+                    return
+
+        val _gems = w.gems
+        val _n_gems = _gems.size()
+        for i in 0.._n_gems:
+            val gem = _gems.get(i) as GemItem
+            if !gem.collected && gem.kind == p.elem:
+                val gx = gem.x - 16.0f
+                val gy = gem.y - 16.0f
+                if overlaps(p.x, p.y, C.PLAYER_W, C.PLAYER_H, gx, gy, 32.0f, 32.0f):
+                    gem.collected = true
+                    if gem.kind == C.ELEM_FIRE:
+                        w.gotGemsRed += 1
+                        w.sfxMask = w.sfxMask | C.SFX_GEM_FIRE
+                        burst(w, gem.x, gem.y, 16, (0xFFFF5252 as i32), (0xFFFFD54F as i32), 150.0f)
+                    else:
+                        w.gotGemsBlue += 1
+                        w.sfxMask = w.sfxMask | C.SFX_GEM_WATER
+                        burst(w, gem.x, gem.y, 16, (0xFF40C4FF as i32), (0xFFE0F7FA as i32), 150.0f)
+
+    fn step(w: GameWorld, rawDt: f32) -> void:
+        val dt = rawDt > 0.04f ? 0.04f : (rawDt < 0.0f ? 0.0f : rawDt)
+        w.elapsedTime += dt
+        updateParticles(w, dt)
+
+        if w.shakeTimer > 0.0f:
+            w.shakeTimer -= dt
+            if w.shakeTimer < 0.0f:
+                w.shakeTimer = 0.0f
+
+        if w.phase != C.PHASE_PLAYING:
+            return
+
+        w.levelTime += dt
+
+        if !w.fire.alive || !w.water.alive:
+            w.deathDelay -= dt
+            if w.deathDelay <= 0.0f:
+                w.phase = C.PHASE_DEAD
+            return
+
+        updateButtonsAndLevers(w, dt)
+        updateGates(w, dt)
+        updatePlatforms(w, dt)
+
+        val _boxes = w.boxes
+        val _n_boxes = _boxes.size()
+        for i in 0.._n_boxes:
+            stepBox(w, _boxes.get(i) as PushBox, dt)
+
+        stepPlayer(w, w.fire, dt)
+        stepPlayer(w, w.water, dt)
+        spawnAmbient(w, dt)
+
+        w.fire.atDoor = overlaps(w.fire.x, w.fire.y, C.PLAYER_W, C.PLAYER_H, w.fireDoor.x + 6.0f, w.fireDoor.y + 8.0f, w.fireDoor.w - 12.0f, w.fireDoor.h - 8.0f)
+        w.water.atDoor = overlaps(w.water.x, w.water.y, C.PLAYER_W, C.PLAYER_H, w.waterDoor.x + 6.0f, w.waterDoor.y + 8.0f, w.waterDoor.w - 12.0f, w.waterDoor.h - 8.0f)
+
+        val fTarget = w.fire.atDoor ? 1.0f : 0.0f
+        val wTarget = w.water.atDoor ? 1.0f : 0.0f
+        w.fireDoor.openAmount = moveToward(w.fireDoor.openAmount, fTarget, dt * 3.8f)
+        w.waterDoor.openAmount = moveToward(w.waterDoor.openAmount, wTarget, dt * 3.8f)
+
+        if w.fire.atDoor && w.water.atDoor:
+            burst(w, w.fireDoor.x + 23.0f, w.fireDoor.y + 28.0f, 22, (0xFFFF9100 as i32), (0xFFFFEA00 as i32), 180.0f)
+            burst(w, w.waterDoor.x + 23.0f, w.waterDoor.y + 28.0f, 22, (0xFF00E5FF as i32), (0xFFE0F7FA as i32), 180.0f)
+            val wonAll = w.levelIndex + 1 >= C.MAX_LEVELS
+            w.sfxMask = w.sfxMask | (wonAll ? C.SFX_VICTORY : C.SFX_CLEAR)
+            w.phase = wonAll ? C.PHASE_VICTORY : C.PHASE_LEVEL_CLEAR
+
+test "all 10 levels load with valid layout and pools":
+    val w = GameWorld()
+    for lvl in 0..C.MAX_LEVELS:
+        Engine.startGame(w, lvl)
+        assert w.phase == C.PHASE_PLAYING
+        assert w.totalGemsRed >= 2 && w.totalGemsBlue >= 2
+        assert w.pools.size() >= 3
+
+test "moving platform carries player smoothly in level 8":
+    val w = GameWorld()
+    Engine.startGame(w, 7)
+    assert w.platforms.size() >= 2
+    val mp = w.platforms.get(0) as MovingPlatform
+    val startMpX = mp.x
+    w.fire.x = mp.x + 12.0f
+    w.fire.y = mp.y - C.PLAYER_H
+    w.fire.onGround = true
+    val startPx = w.fire.x
+    val startPy = w.fire.y
+    for i in 0..20:
+        Engine.step(w, 0.016f)
+    assert mp.x != startMpX || mp.y != mp.startY
+    assert w.fire.x != startPx || w.fire.y != startPy
+
+test "every single pool in all 10 levels is comfortably jumpable":
+    val w = GameWorld()
+    for lvl in 0..C.MAX_LEVELS:
+        Levels.load(w, lvl)
+        val poolCount = w.pools.size()
+        for pi in 0..poolCount:
+            val sim = GameWorld()
+            Engine.startGame(sim, lvl)
+            val targetPool = sim.pools.get(pi) as PoolHazard
+            val px = targetPool.x - C.PLAYER_W - 8.0f
+            val py = targetPool.y + 2.0f - C.PLAYER_H
+            # Pick a vulnerable player for this pool
+            val runner = targetPool.kind == C.POOL_FIRE ? sim.water : sim.fire
+            runner.x = px
+            runner.y = py
+            runner.onGround = true
+            runner.coyote = 0.13f
+            runner.moveRight = true
+            runner.wantJump = true
+            # Park other player safely out of the way
+            val other = targetPool.kind == C.POOL_FIRE ? sim.fire : sim.water
+            other.x = 40.0f
+            other.y = 40.0f
+            var passedPool = false
+            for frame in 0..55:
+                Engine.step(sim, 0.016f)
+                if runner.alive && runner.x >= targetPool.x + targetPool.w + 4.0f:
+                    passedPool = true
+            assert passedPool
+
+test "button and gate activate in level 1":
+    val w = GameWorld()
+    Engine.startGame(w, 0)
+    val g0 = w.gates.get(0) as MovingGate
+    val startY = g0.y
+    w.fire.x = 404.0f
+    w.fire.y = 200.0f - C.PLAYER_H
+    for i in 0..20:
+        Engine.step(w, 0.02f)
+    val b0 = w.buttons.get(0) as ButtonPlate
+    assert b0.pressed
+    assert g0.y < startY
+
+test "level 2 lever toggles horizontal bridge":
+    val w = GameWorld()
+    Engine.startGame(w, 1)
+    val lv = w.levers.get(0) as LeverSwitch
+    val g0 = w.gates.get(0) as MovingGate
+    val closedX = g0.x
+    w.fire.x = lv.x
+    w.fire.y = lv.y
+    for i in 0..12:
+        Engine.step(w, 0.02f)
+    assert lv.toggled
+    assert g0.x > closedX
+
+test "both players at doors clear level":
+    val w = GameWorld()
+    Engine.startGame(w, 0)
+    w.fire.x = w.fireDoor.x + 8.0f
+    w.fire.y = w.fireDoor.y + 12.0f
+    w.water.x = w.waterDoor.x + 8.0f
+    w.water.y = w.waterDoor.y + 12.0f
+    Engine.step(w, 0.016f)
+    assert w.phase == C.PHASE_LEVEL_CLEAR
+
+test "hanging rope sign rests tilted with short left and long right rope":
+    val sign = RopeSign()
+    sign.configure(640.0f, 220.0f, 260.0f, 1.0f)
+    for i in 0..60:
+        sign.step(0.016f)
+    assert sign.ry > sign.ly + 25.0f
+    # Dragging the right end shifts it dynamically
+    val oldRy = sign.ry
+    assert sign.startGrab(sign.rx, sign.ry)
+    sign.moveGrab(sign.rx + 40.0f, sign.ry + 60.0f)
+    for i in 0..10:
+        sign.step(0.016f)
+    sign.releaseGrab()
+    assert sign.ry != oldRy

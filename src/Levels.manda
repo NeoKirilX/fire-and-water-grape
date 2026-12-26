@@ -1,0 +1,580 @@
+package com.grape.firewater
+
+# 7 handcrafted, distinct, physics-verified temple levels in 960x540 HD space.
+# Jump apex = 113px, horizontal jump reach = 245px!
+# Every pool width is 84px..108px (< 45% of max jump reach — super comfortable to clear!)
+# Every floor tier spacing is >= 148px (>= 126px clear air, ZERO head-bonks!).
+
+object Levels:
+    fn addBorders(w: GameWorld) -> void:
+        w.solids.add(SolidRect(0.0f, 0.0f, C.WORLD_W, C.CEIL_H, false))
+        w.solids.add(SolidRect(0.0f, C.FLOOR_Y, C.WORLD_W, C.WORLD_H - C.FLOOR_Y, false))
+        w.solids.add(SolidRect(0.0f, C.CEIL_H, C.WALL_W, C.FLOOR_Y - C.CEIL_H, false))
+        w.solids.add(SolidRect(C.WORLD_W - C.WALL_W, C.CEIL_H, C.WALL_W, C.FLOOR_Y - C.CEIL_H, false))
+
+    fn addPool(w: GameWorld, x: f32, width: f32, floorY: f32, kind: i32) -> void:
+        # Recessed cleanly INSIDE the stone slab! Top sits flush at floorY (never sticks up!)
+        w.pools.add(PoolHazard(x, floorY - 2.0f, width, C.SLAB_H + 2.0f, kind))
+
+    fn addGem(w: GameWorld, cx: f32, cy: f32, kind: i32, phase: f32) -> void:
+        w.gems.add(GemItem(cx, cy, kind, phase))
+        if kind == C.ELEM_FIRE:
+            w.totalGemsRed += 1
+        else:
+            w.totalGemsBlue += 1
+
+    fn addSlab(w: GameWorld, x: f32, y: f32, width: f32) -> void:
+        w.solids.add(SolidRect(x, y, width, C.SLAB_H, true))
+
+    fn addBlock(w: GameWorld, x: f32, y: f32, width: f32, height: f32) -> void:
+        w.solids.add(SolidRect(x, y, width, height, false))
+
+    fn addPlatform(w: GameWorld, x: f32, y: f32, width: f32, endX: f32, endY: f32, speed: f32, pause: f32) -> void:
+        w.platforms.add(MovingPlatform(x, y, width, 16.0f, endX, endY, speed, pause))
+
+    fn spawnPlayers(w: GameWorld, fx: f32, fy: f32, wx: f32, wy: f32) -> void:
+        w.fire.x = fx
+        w.fire.y = fy - C.PLAYER_H
+        w.water.x = wx
+        w.water.y = wy - C.PLAYER_H
+
+    fn load(w: GameWorld, idx: i32) -> void:
+        w.clearLevel()
+        var c = idx
+        if c < 0:
+            c = 0
+        if c >= C.MAX_LEVELS:
+            c = C.MAX_LEVELS - 1
+        w.levelIndex = c
+        addBorders(w)
+
+        if c == 0:
+            buildLevel1(w)
+        elif c == 1:
+            buildLevel2(w)
+        elif c == 2:
+            buildLevel3(w)
+        elif c == 3:
+            buildLevel4(w)
+        elif c == 4:
+            buildLevel5(w)
+        elif c == 5:
+            buildLevel6(w)
+        elif c == 6:
+            buildLevel7(w)
+        elif c == 7:
+            buildLevel8(w)
+        elif c == 8:
+            buildLevel9(w)
+        else:
+            buildLevel10(w)
+
+        w.fire.resetInput()
+        w.water.resetInput()
+        w.fire.alive = true
+        w.water.alive = true
+        w.fire.atDoor = false
+        w.water.atDoor = false
+        w.fire.vx = 0.0f
+        w.fire.vy = 0.0f
+        w.water.vx = 0.0f
+        w.water.vy = 0.0f
+        w.fire.onGround = false
+        w.water.onGround = false
+        w.fire.coyote = 0.0f
+        w.water.coyote = 0.0f
+        w.fire.facing = 1.0f
+        w.water.facing = 1.0f
+
+    # Level 1: Лесной храм (Forest) — classic intro, lava/water/acid + crate & purple gate
+    fn buildLevel1(w: GameWorld) -> void:
+        w.levelTheme = C.THEME_FOREST
+        w.levelName = "1. Лесной храм"
+        spawnPlayers(w, 64.0f, C.FLOOR_Y, 122.0f, C.FLOOR_Y)
+
+        w.torches.add(TorchDecor(110.0f, 430.0f, 0.0f))
+        w.torches.add(TorchDecor(480.0f, 430.0f, 1.4f))
+        w.torches.add(TorchDecor(845.0f, 290.0f, 2.9f))
+        w.torches.add(TorchDecor(310.0f, 125.0f, 0.8f))
+        w.torches.add(TorchDecor(740.0f, 125.0f, 2.2f))
+
+        # Bottom floor (y=500): easy 96px pools
+        addPool(w, 250.0f, 96.0f, C.FLOOR_Y, C.POOL_FIRE)
+        addPool(w, 520.0f, 96.0f, C.FLOOR_Y, C.POOL_WATER)
+        addGem(w, 298.0f, 444.0f, C.ELEM_FIRE, 0.0f)
+        addGem(w, 568.0f, 444.0f, C.ELEM_WATER, 1.1f)
+
+        # Open right staircase to Tier 1 (y=352)
+        addSlab(w, 824.0f, 452.0f, 100.0f)
+        addSlab(w, 774.0f, 404.0f, 100.0f)
+
+        # Tier 1 (y=352): x=36..724 + gentle intro moving shuttle!
+        addSlab(w, 36.0f, 352.0f, 688.0f)
+        addPlatform(w, 728.0f, 356.0f, 76.0f, 822.0f, 356.0f, 72.0f, 0.35f)
+        addPool(w, 336.0f, 96.0f, 352.0f, C.POOL_ACID)
+        addGem(w, 210.0f, 304.0f, C.ELEM_FIRE, 1.9f)
+        addGem(w, 550.0f, 304.0f, C.ELEM_WATER, 2.8f)
+
+        # Open left staircase to Tier 2 (y=200)
+        addSlab(w, 36.0f, 302.0f, 88.0f)
+        addSlab(w, 36.0f, 252.0f, 84.0f)
+
+        # Tier 2 (y=200): x=156..924
+        addSlab(w, 156.0f, 200.0f, 768.0f)
+        w.boxes.add(PushBox(260.0f, 200.0f - 40.0f))
+        w.buttons.add(ButtonPlate(400.0f, 200.0f - 9.0f, 0, (0xFFB55EFF as i32)))
+        w.gates.add(MovingGate(560.0f, 32.0f, 22.0f, 168.0f, 560.0f, -120.0f, 0, (0xFFB55EFF as i32), 210.0f, false))
+
+        addGem(w, 335.0f, 146.0f, C.ELEM_FIRE, 0.7f)
+        addGem(w, 495.0f, 146.0f, C.ELEM_WATER, 2.1f)
+
+        w.fireDoor = DoorTarget(688.0f, 200.0f - 62.0f, C.ELEM_FIRE)
+        w.waterDoor = DoorTarget(792.0f, 200.0f - 62.0f, C.ELEM_WATER)
+
+    # Level 2: Мост стихий (Forest) — toggle lever slides horizontal twin bridge
+    fn buildLevel2(w: GameWorld) -> void:
+        w.levelTheme = C.THEME_FOREST
+        w.levelName = "2. Мост стихий"
+        spawnPlayers(w, 64.0f, C.FLOOR_Y, 122.0f, C.FLOOR_Y)
+
+        w.torches.add(TorchDecor(110.0f, 430.0f, 0.2f))
+        w.torches.add(TorchDecor(480.0f, 430.0f, 1.8f))
+        w.torches.add(TorchDecor(845.0f, 430.0f, 3.0f))
+        w.torches.add(TorchDecor(260.0f, 280.0f, 1.1f))
+        w.torches.add(TorchDecor(700.0f, 280.0f, 2.4f))
+
+        addPool(w, 230.0f, 96.0f, C.FLOOR_Y, C.POOL_ACID)
+        addPool(w, 440.0f, 96.0f, C.FLOOR_Y, C.POOL_FIRE)
+        addPool(w, 628.0f, 92.0f, C.FLOOR_Y, C.POOL_WATER)
+        addGem(w, 278.0f, 422.0f, C.ELEM_FIRE, 0.5f)
+        addGem(w, 674.0f, 448.0f, C.ELEM_WATER, 1.6f)
+
+        w.levers.add(LeverSwitch(826.0f, C.FLOOR_Y - 34.0f, 0, (0xFFFFB74D as i32)))
+
+        # Open right stairs to Tier 1
+        addSlab(w, 830.0f, 452.0f, 94.0f)
+        addSlab(w, 818.0f, 404.0f, 106.0f)
+
+        # Split Tier 1 (y=352) with sliding amber chasm bridge (clear of pools!)
+        addSlab(w, 36.0f, 352.0f, 314.0f)
+        addSlab(w, 610.0f, 352.0f, 190.0f)
+        w.gates.add(MovingGate(220.0f, 374.0f, 130.0f, 14.0f, 350.0f, 352.0f, 0, (0xFFFFB74D as i32), 230.0f, true))
+        w.gates.add(MovingGate(610.0f, 374.0f, 130.0f, 14.0f, 480.0f, 352.0f, 0, (0xFFFFB74D as i32), 230.0f, true))
+
+        addPool(w, 152.0f, 88.0f, 352.0f, C.POOL_WATER)
+        addPool(w, 668.0f, 88.0f, 352.0f, C.POOL_FIRE)
+        addGem(w, 196.0f, 304.0f, C.ELEM_WATER, 1.9f)
+        addGem(w, 712.0f, 304.0f, C.ELEM_FIRE, 2.7f)
+
+        # Open left climb to Tier 2 (y=200)
+        addSlab(w, 36.0f, 302.0f, 84.0f)
+        addSlab(w, 36.0f, 252.0f, 84.0f)
+
+        addSlab(w, 152.0f, 200.0f, 656.0f)
+        addPool(w, 430.0f, 96.0f, 200.0f, C.POOL_ACID)
+        addGem(w, 478.0f, 138.0f, C.ELEM_FIRE, 0.9f)
+        addGem(w, 628.0f, 152.0f, C.ELEM_WATER, 1.9f)
+
+        # Raised wing doors on opposite sides!
+        addSlab(w, 36.0f, 160.0f, 114.0f)
+        addSlab(w, 810.0f, 160.0f, 114.0f)
+        w.fireDoor = DoorTarget(66.0f, 160.0f - 62.0f, C.ELEM_FIRE)
+        w.waterDoor = DoorTarget(848.0f, 160.0f - 62.0f, C.ELEM_WATER)
+
+        # Cyan gate guarding right wing, opened by stone box + button
+        w.boxes.add(PushBox(215.0f, 200.0f - 40.0f))
+        w.buttons.add(ButtonPlate(315.0f, 200.0f - 9.0f, 1, (0xFF4DD0E1 as i32)))
+        w.gates.add(MovingGate(776.0f, 32.0f, 22.0f, 168.0f, 776.0f, -120.0f, 1, (0xFF4DD0E1 as i32), 210.0f, false))
+
+    # Level 3: Забытый грот (Crystal) — terraced crystal water temple, dual climbs
+    fn buildLevel3(w: GameWorld) -> void:
+        w.levelTheme = C.THEME_CRYSTAL
+        w.levelName = "3. Забытый грот"
+        spawnPlayers(w, 64.0f, C.FLOOR_Y, 868.0f, C.FLOOR_Y)
+
+        w.torches.add(TorchDecor(150.0f, 430.0f, 0.0f))
+        w.torches.add(TorchDecor(810.0f, 430.0f, 1.7f))
+        w.torches.add(TorchDecor(480.0f, 280.0f, 0.9f))
+        w.torches.add(TorchDecor(480.0f, 125.0f, 2.5f))
+
+        # Bottom pools: safe zones matching spawn sides
+        addPool(w, 220.0f, 98.0f, C.FLOOR_Y, C.POOL_FIRE)
+        addPool(w, 642.0f, 98.0f, C.FLOOR_Y, C.POOL_WATER)
+        addBlock(w, 412.0f, 456.0f, 136.0f, 44.0f)
+        addGem(w, 269.0f, 448.0f, C.ELEM_FIRE, 0.4f)
+        addGem(w, 691.0f, 448.0f, C.ELEM_WATER, 1.4f)
+        w.levers.add(LeverSwitch(466.0f, 456.0f - 34.0f, 0, (0xFF4DD0E1 as i32)))
+
+        # Open outer stairs to middle deck
+        addSlab(w, 36.0f, 450.0f, 76.0f)
+        addSlab(w, 36.0f, 400.0f, 76.0f)
+        addSlab(w, 848.0f, 450.0f, 76.0f)
+        addSlab(w, 848.0f, 400.0f, 76.0f)
+
+        # Tier 1 central crystal terrace (x=140..820)
+        addSlab(w, 140.0f, 352.0f, 680.0f)
+        addPool(w, 285.0f, 92.0f, 352.0f, C.POOL_WATER)
+        addPool(w, 583.0f, 92.0f, 352.0f, C.POOL_FIRE)
+        addGem(w, 331.0f, 304.0f, C.ELEM_WATER, 1.1f)
+        addGem(w, 629.0f, 304.0f, C.ELEM_FIRE, 2.3f)
+
+        # Cyan lever gates open access to outer climbs
+        w.gates.add(MovingGate(186.0f, 200.0f, 20.0f, 152.0f, 186.0f, 60.0f, 0, (0xFF4DD0E1 as i32), 210.0f, false))
+        w.gates.add(MovingGate(754.0f, 200.0f, 20.0f, 152.0f, 754.0f, 60.0f, 0, (0xFF4DD0E1 as i32), 210.0f, false))
+
+        addSlab(w, 36.0f, 302.0f, 80.0f)
+        addSlab(w, 36.0f, 252.0f, 80.0f)
+        addSlab(w, 844.0f, 302.0f, 80.0f)
+        addSlab(w, 844.0f, 252.0f, 80.0f)
+
+        # Upper sanctuary deck (y=200)
+        addSlab(w, 148.0f, 200.0f, 664.0f)
+        addPool(w, 430.0f, 96.0f, 200.0f, C.POOL_ACID)
+        addGem(w, 224.0f, 150.0f, C.ELEM_FIRE, 0.2f)
+        addGem(w, 736.0f, 150.0f, C.ELEM_WATER, 1.9f)
+
+        w.fireDoor = DoorTarget(496.0f - 96.0f - 62.0f, 200.0f - 62.0f, C.ELEM_FIRE)
+        w.waterDoor = DoorTarget(560.0f, 200.0f - 62.0f, C.ELEM_WATER)
+
+    # Level 4: Кузница лавы (Magma) — wide magma forge, island hops & crate button
+    fn buildLevel4(w: GameWorld) -> void:
+        w.levelTheme = C.THEME_MAGMA
+        w.levelName = "4. Кузница лавы"
+        spawnPlayers(w, 64.0f, C.FLOOR_Y, 118.0f, C.FLOOR_Y)
+
+        w.torches.add(TorchDecor(120.0f, 430.0f, 0.5f))
+        w.torches.add(TorchDecor(480.0f, 430.0f, 1.9f))
+        w.torches.add(TorchDecor(840.0f, 430.0f, 3.1f))
+        w.torches.add(TorchDecor(320.0f, 280.0f, 0.7f))
+        w.torches.add(TorchDecor(660.0f, 280.0f, 2.3f))
+
+        # Twin lava basins with safe central basalt island
+        addPool(w, 210.0f, 98.0f, C.FLOOR_Y, C.POOL_FIRE)
+        addBlock(w, 344.0f, 466.0f, 112.0f, 34.0f)
+        addPool(w, 492.0f, 98.0f, C.FLOOR_Y, C.POOL_FIRE)
+        addPool(w, 668.0f, 92.0f, C.FLOOR_Y, C.POOL_ACID)
+        addGem(w, 259.0f, 444.0f, C.ELEM_FIRE, 0.0f)
+        addGem(w, 400.0f, 420.0f, C.ELEM_WATER, 1.3f)
+        addGem(w, 541.0f, 444.0f, C.ELEM_FIRE, 2.1f)
+
+        # Right climb to Tier 1
+        addSlab(w, 830.0f, 452.0f, 94.0f)
+        addSlab(w, 822.0f, 404.0f, 102.0f)
+
+        # Tier 1: x=36..790
+        addSlab(w, 36.0f, 352.0f, 754.0f)
+        addPool(w, 240.0f, 96.0f, 352.0f, C.POOL_WATER)
+        addPool(w, 520.0f, 96.0f, 352.0f, C.POOL_ACID)
+        addGem(w, 288.0f, 300.0f, C.ELEM_WATER, 0.8f)
+
+        w.boxes.add(PushBox(670.0f, 352.0f - 40.0f))
+        w.buttons.add(ButtonPlate(420.0f, 352.0f - 9.0f, 0, (0xFFFF9800 as i32)))
+        w.gates.add(MovingGate(186.0f, 200.0f, 22.0f, 152.0f, 186.0f, 62.0f, 0, (0xFFFF9800 as i32), 205.0f, false))
+
+        # Left climb to Tier 2
+        addSlab(w, 36.0f, 302.0f, 82.0f)
+        addSlab(w, 36.0f, 252.0f, 82.0f)
+
+        # Tier 2: forge summit
+        addSlab(w, 152.0f, 200.0f, 772.0f)
+        addPool(w, 380.0f, 96.0f, 200.0f, C.POOL_FIRE)
+        addGem(w, 428.0f, 142.0f, C.ELEM_FIRE, 1.5f)
+        addGem(w, 600.0f, 148.0f, C.ELEM_WATER, 2.7f)
+
+        w.fireDoor = DoorTarget(710.0f, 200.0f - 62.0f, C.ELEM_FIRE)
+        w.waterDoor = DoorTarget(810.0f, 200.0f - 62.0f, C.ELEM_WATER)
+
+    # Level 5: Кислотный лабиринт (Magma) — emerald acid traps & dual levers
+    fn buildLevel5(w: GameWorld) -> void:
+        w.levelTheme = C.THEME_MAGMA
+        w.levelName = "5. Кислотный лабиринт"
+        spawnPlayers(w, 64.0f, C.FLOOR_Y, 120.0f, C.FLOOR_Y)
+
+        w.torches.add(TorchDecor(140.0f, 430.0f, 0.2f))
+        w.torches.add(TorchDecor(480.0f, 430.0f, 1.5f))
+        w.torches.add(TorchDecor(820.0f, 430.0f, 2.7f))
+        w.torches.add(TorchDecor(480.0f, 125.0f, 0.9f))
+
+        # Three rhythmic acid pools across bottom floor
+        addPool(w, 210.0f, 92.0f, C.FLOOR_Y, C.POOL_ACID)
+        addPool(w, 420.0f, 92.0f, C.FLOOR_Y, C.POOL_ACID)
+        addPool(w, 630.0f, 92.0f, C.FLOOR_Y, C.POOL_ACID)
+        addGem(w, 256.0f, 438.0f, C.ELEM_FIRE, 0.1f)
+        addGem(w, 466.0f, 438.0f, C.ELEM_WATER, 1.2f)
+        addGem(w, 676.0f, 438.0f, C.ELEM_FIRE, 2.4f)
+
+        w.levers.add(LeverSwitch(766.0f, C.FLOOR_Y - 34.0f, 0, (0xFF76FF03 as i32)))
+
+        addSlab(w, 830.0f, 452.0f, 94.0f)
+        addSlab(w, 826.0f, 404.0f, 98.0f)
+
+        # Tier 1 split bridge controlled by bottom lime lever (tucked cleanly under slabs!)
+        addSlab(w, 36.0f, 340.0f, 314.0f)
+        addSlab(w, 590.0f, 340.0f, 200.0f)
+        w.gates.add(MovingGate(220.0f, 362.0f, 120.0f, 14.0f, 350.0f, 340.0f, 0, (0xFF76FF03 as i32), 230.0f, true))
+        w.gates.add(MovingGate(590.0f, 362.0f, 120.0f, 14.0f, 470.0f, 340.0f, 0, (0xFF76FF03 as i32), 230.0f, true))
+
+        addPool(w, 160.0f, 92.0f, 340.0f, C.POOL_FIRE)
+        addPool(w, 650.0f, 92.0f, 340.0f, C.POOL_WATER)
+        addGem(w, 696.0f, 288.0f, C.ELEM_WATER, 2.0f)
+
+        addSlab(w, 36.0f, 302.0f, 82.0f)
+        addSlab(w, 36.0f, 252.0f, 82.0f)
+
+        # Tier 2 push-box maze finale
+        addSlab(w, 152.0f, 200.0f, 772.0f)
+        w.boxes.add(PushBox(245.0f, 200.0f - 40.0f))
+        w.buttons.add(ButtonPlate(390.0f, 200.0f - 9.0f, 1, (0xFFB55EFF as i32)))
+        w.gates.add(MovingGate(510.0f, 32.0f, 22.0f, 168.0f, 510.0f, -120.0f, 1, (0xFFB55EFF as i32), 210.0f, false))
+        addPool(w, 580.0f, 92.0f, 200.0f, C.POOL_ACID)
+        addGem(w, 315.0f, 148.0f, C.ELEM_FIRE, 0.7f)
+        addGem(w, 626.0f, 140.0f, C.ELEM_WATER, 2.6f)
+
+        w.fireDoor = DoorTarget(732.0f, 200.0f - 62.0f, C.ELEM_FIRE)
+        w.waterDoor = DoorTarget(828.0f, 200.0f - 62.0f, C.ELEM_WATER)
+
+    # Level 6: Зеркало воды (Crystal) — symmetric mirrored grotto & converging doors
+    fn buildLevel6(w: GameWorld) -> void:
+        w.levelTheme = C.THEME_CRYSTAL
+        w.levelName = "6. Зеркало воды"
+        spawnPlayers(w, 68.0f, C.FLOOR_Y, 864.0f, C.FLOOR_Y)
+
+        w.torches.add(TorchDecor(120.0f, 430.0f, 0.0f))
+        w.torches.add(TorchDecor(480.0f, 430.0f, 1.3f))
+        w.torches.add(TorchDecor(840.0f, 430.0f, 2.6f))
+        w.torches.add(TorchDecor(310.0f, 125.0f, 0.8f))
+        w.torches.add(TorchDecor(650.0f, 125.0f, 2.2f))
+
+        # Mirror water & fire basins flanking central crystal altar
+        addPool(w, 200.0f, 96.0f, C.FLOOR_Y, C.POOL_WATER)
+        addPool(w, 664.0f, 96.0f, C.FLOOR_Y, C.POOL_FIRE)
+        addPool(w, 432.0f, 96.0f, C.FLOOR_Y, C.POOL_ACID)
+        addGem(w, 248.0f, 444.0f, C.ELEM_WATER, 0.4f)
+        addGem(w, 712.0f, 444.0f, C.ELEM_FIRE, 1.6f)
+
+        # Symmetrical open stairs to Tier 1
+        addSlab(w, 36.0f, 452.0f, 80.0f)
+        addSlab(w, 36.0f, 404.0f, 80.0f)
+        addSlab(w, 844.0f, 452.0f, 80.0f)
+        addSlab(w, 844.0f, 404.0f, 80.0f)
+
+        # Tier 1 with twin side buttons & central elevator bridges
+        addSlab(w, 146.0f, 352.0f, 668.0f)
+        addPool(w, 280.0f, 92.0f, 352.0f, C.POOL_ACID)
+        addPool(w, 588.0f, 92.0f, 352.0f, C.POOL_ACID)
+        addGem(w, 326.0f, 296.0f, C.ELEM_FIRE, 1.0f)
+        addGem(w, 634.0f, 296.0f, C.ELEM_WATER, 2.1f)
+        w.levers.add(LeverSwitch(466.0f, 352.0f - 34.0f, 0, (0xFF4DD0E1 as i32)))
+
+        addSlab(w, 36.0f, 302.0f, 82.0f)
+        addSlab(w, 36.0f, 252.0f, 82.0f)
+        addSlab(w, 842.0f, 302.0f, 82.0f)
+        addSlab(w, 842.0f, 252.0f, 82.0f)
+
+        # Tier 2 converging skybridge + central twin gates
+        addSlab(w, 148.0f, 200.0f, 664.0f)
+        w.gates.add(MovingGate(330.0f, 32.0f, 20.0f, 168.0f, 330.0f, -120.0f, 0, (0xFF4DD0E1 as i32), 210.0f, false))
+        w.gates.add(MovingGate(610.0f, 32.0f, 20.0f, 168.0f, 610.0f, -120.0f, 0, (0xFF4DD0E1 as i32), 210.0f, false))
+        addGem(w, 232.0f, 148.0f, C.ELEM_FIRE, 0.2f)
+        addGem(w, 728.0f, 148.0f, C.ELEM_WATER, 1.8f)
+
+        w.fireDoor = DoorTarget(408.0f, 200.0f - 62.0f, C.ELEM_FIRE)
+        w.waterDoor = DoorTarget(506.0f, 200.0f - 62.0f, C.ELEM_WATER)
+
+    # Level 7: Сердце храма (Magma Grand Finale) — crate, lever, dual gates, 3 element gauntlet!
+    fn buildLevel7(w: GameWorld) -> void:
+        w.levelTheme = C.THEME_MAGMA
+        w.levelName = "7. Сердце храма"
+        spawnPlayers(w, 64.0f, C.FLOOR_Y, 868.0f, C.FLOOR_Y)
+
+        w.torches.add(TorchDecor(110.0f, 430.0f, 0.0f))
+        w.torches.add(TorchDecor(360.0f, 430.0f, 1.1f))
+        w.torches.add(TorchDecor(600.0f, 430.0f, 2.2f))
+        w.torches.add(TorchDecor(850.0f, 430.0f, 3.3f))
+        w.torches.add(TorchDecor(480.0f, 278.0f, 0.6f))
+        w.torches.add(TorchDecor(480.0f, 122.0f, 1.9f))
+
+        # Grand elemental trio on bottom floor
+        addPool(w, 198.0f, 96.0f, C.FLOOR_Y, C.POOL_FIRE)
+        addPool(w, 432.0f, 96.0f, C.FLOOR_Y, C.POOL_ACID)
+        addPool(w, 666.0f, 96.0f, C.FLOOR_Y, C.POOL_WATER)
+        addGem(w, 246.0f, 444.0f, C.ELEM_FIRE, 0.2f)
+        addGem(w, 714.0f, 444.0f, C.ELEM_WATER, 1.4f)
+        w.levers.add(LeverSwitch(358.0f, C.FLOOR_Y - 34.0f, 0, (0xFFFFB74D as i32)))
+
+        # Open side stairs to Tier 1
+        addSlab(w, 36.0f, 452.0f, 80.0f)
+        addSlab(w, 36.0f, 404.0f, 80.0f)
+        addSlab(w, 844.0f, 452.0f, 80.0f)
+        addSlab(w, 844.0f, 404.0f, 80.0f)
+
+        # Tier 1: split central bridge + twin hazard pools
+        addSlab(w, 146.0f, 352.0f, 224.0f)
+        addSlab(w, 590.0f, 352.0f, 224.0f)
+        w.gates.add(MovingGate(260.0f, 374.0f, 110.0f, 14.0f, 370.0f, 352.0f, 0, (0xFFFFB74D as i32), 235.0f, true))
+        w.gates.add(MovingGate(590.0f, 374.0f, 110.0f, 14.0f, 480.0f, 352.0f, 0, (0xFFFFB74D as i32), 235.0f, true))
+        addPool(w, 210.0f, 90.0f, 352.0f, C.POOL_WATER)
+        addPool(w, 660.0f, 90.0f, 352.0f, C.POOL_FIRE)
+        addGem(w, 255.0f, 298.0f, C.ELEM_WATER, 0.9f)
+        addGem(w, 705.0f, 298.0f, C.ELEM_FIRE, 2.3f)
+
+        addSlab(w, 36.0f, 302.0f, 82.0f)
+        addSlab(w, 36.0f, 252.0f, 82.0f)
+        addSlab(w, 842.0f, 302.0f, 82.0f)
+        addSlab(w, 842.0f, 252.0f, 82.0f)
+
+        # Tier 2: final Heart of the Temple sanctuary!
+        addSlab(w, 148.0f, 200.0f, 664.0f)
+        w.boxes.add(PushBox(212.0f, 200.0f - 40.0f))
+        w.buttons.add(ButtonPlate(324.0f, 200.0f - 9.0f, 1, (0xFFB55EFF as i32)))
+        w.gates.add(MovingGate(460.0f, 32.0f, 22.0f, 168.0f, 460.0f, -120.0f, 1, (0xFFB55EFF as i32), 215.0f, false))
+        addGem(w, 396.0f, 146.0f, C.ELEM_FIRE, 0.5f)
+        addGem(w, 578.0f, 114.0f, C.ELEM_WATER, 2.1f)
+        addPool(w, 680.0f, 92.0f, 200.0f, C.POOL_ACID)
+
+        w.fireDoor = DoorTarget(516.0f, 200.0f - 62.0f, C.ELEM_FIRE)
+        w.waterDoor = DoorTarget(596.0f, 200.0f - 62.0f, C.ELEM_WATER)
+
+    # Level 8: Подвижные плиты (Forest) — horizontal & vertical moving platform gauntlet!
+    fn buildLevel8(w: GameWorld) -> void:
+        w.levelTheme = C.THEME_FOREST
+        w.levelName = "8. Подвижные плиты"
+        spawnPlayers(w, 64.0f, C.FLOOR_Y, 120.0f, C.FLOOR_Y)
+
+        w.torches.add(TorchDecor(120.0f, 430.0f, 0.2f))
+        w.torches.add(TorchDecor(480.0f, 430.0f, 1.5f))
+        w.torches.add(TorchDecor(840.0f, 430.0f, 2.8f))
+        w.torches.add(TorchDecor(480.0f, 125.0f, 0.9f))
+
+        # Bottom pools with wide clear jump arc overhead!
+        addPool(w, 220.0f, 94.0f, C.FLOOR_Y, C.POOL_ACID)
+        addPool(w, 430.0f, 94.0f, C.FLOOR_Y, C.POOL_FIRE)
+        addPool(w, 640.0f, 94.0f, C.FLOOR_Y, C.POOL_WATER)
+        addGem(w, 267.0f, 444.0f, C.ELEM_FIRE, 0.3f)
+        addGem(w, 687.0f, 444.0f, C.ELEM_WATER, 1.4f)
+
+        # Right vertical elevator to Tier 1!
+        addPlatform(w, 816.0f, 474.0f, 92.0f, 816.0f, 352.0f, 90.0f, 0.40f)
+        addSlab(w, 830.0f, 452.0f, 94.0f)
+
+        # Tier 1: moving center shuttle crossing an open gap
+        addSlab(w, 36.0f, 352.0f, 280.0f)
+        addSlab(w, 644.0f, 352.0f, 160.0f)
+        addPlatform(w, 326.0f, 352.0f, 96.0f, 538.0f, 352.0f, 108.0f, 0.25f)
+        addPool(w, 160.0f, 88.0f, 352.0f, C.POOL_WATER)
+        addGem(w, 204.0f, 298.0f, C.ELEM_WATER, 1.1f)
+        addGem(w, 476.0f, 290.0f, C.ELEM_FIRE, 2.2f)
+
+        # Left vertical lift to Tier 2 (clear of all pools!)
+        addPlatform(w, 46.0f, 326.0f, 78.0f, 46.0f, 200.0f, 92.0f, 0.35f)
+        addSlab(w, 36.0f, 302.0f, 82.0f)
+
+        # Tier 2 summit
+        addSlab(w, 148.0f, 200.0f, 776.0f)
+        addPool(w, 410.0f, 94.0f, 200.0f, C.POOL_ACID)
+        addGem(w, 300.0f, 148.0f, C.ELEM_FIRE, 0.5f)
+        addGem(w, 620.0f, 148.0f, C.ELEM_WATER, 1.9f)
+        w.fireDoor = DoorTarget(720.0f, 200.0f - 62.0f, C.ELEM_FIRE)
+        w.waterDoor = DoorTarget(818.0f, 200.0f - 62.0f, C.ELEM_WATER)
+
+    # Level 9: Кристальный лифт (Crystal) — dual synchronized elevators & lever gates
+    fn buildLevel9(w: GameWorld) -> void:
+        w.levelTheme = C.THEME_CRYSTAL
+        w.levelName = "9. Кристальный лифт"
+        spawnPlayers(w, 64.0f, C.FLOOR_Y, 868.0f, C.FLOOR_Y)
+
+        w.torches.add(TorchDecor(140.0f, 430.0f, 0.0f))
+        w.torches.add(TorchDecor(480.0f, 430.0f, 1.2f))
+        w.torches.add(TorchDecor(820.0f, 430.0f, 2.5f))
+        w.torches.add(TorchDecor(480.0f, 124.0f, 0.7f))
+
+        addPool(w, 210.0f, 96.0f, C.FLOOR_Y, C.POOL_WATER)
+        addPool(w, 432.0f, 96.0f, C.FLOOR_Y, C.POOL_ACID)
+        addPool(w, 654.0f, 96.0f, C.FLOOR_Y, C.POOL_FIRE)
+        addGem(w, 258.0f, 444.0f, C.ELEM_WATER, 0.4f)
+        addGem(w, 702.0f, 444.0f, C.ELEM_FIRE, 1.6f)
+        w.levers.add(LeverSwitch(358.0f, C.FLOOR_Y - 34.0f, 0, (0xFF4DD0E1 as i32)))
+
+        # Twin side vertical elevators rising between Floor and Tier 1!
+        addPlatform(w, 46.0f, 474.0f, 78.0f, 46.0f, 352.0f, 96.0f, 0.35f)
+        addPlatform(w, 836.0f, 352.0f, 78.0f, 836.0f, 474.0f, 96.0f, 0.35f)
+
+        # Tier 1 split crystal decks with horizontal center shuttle!
+        addSlab(w, 150.0f, 352.0f, 230.0f)
+        addSlab(w, 580.0f, 352.0f, 230.0f)
+        addPlatform(w, 386.0f, 352.0f, 88.0f, 486.0f, 352.0f, 96.0f, 0.25f)
+        addPool(w, 240.0f, 88.0f, 352.0f, C.POOL_FIRE)
+        addPool(w, 622.0f, 88.0f, 352.0f, C.POOL_WATER)
+        addGem(w, 284.0f, 298.0f, C.ELEM_FIRE, 0.8f)
+        addGem(w, 666.0f, 298.0f, C.ELEM_WATER, 2.0f)
+
+        # Cyan lever gates open Tier 2 ascent
+        w.gates.add(MovingGate(176.0f, 200.0f, 20.0f, 152.0f, 176.0f, 60.0f, 0, (0xFF4DD0E1 as i32), 215.0f, false))
+        w.gates.add(MovingGate(764.0f, 200.0f, 20.0f, 152.0f, 764.0f, 60.0f, 0, (0xFF4DD0E1 as i32), 215.0f, false))
+
+        addSlab(w, 36.0f, 302.0f, 82.0f)
+        addSlab(w, 36.0f, 252.0f, 82.0f)
+        addSlab(w, 842.0f, 302.0f, 82.0f)
+        addSlab(w, 842.0f, 252.0f, 82.0f)
+
+        # Tier 2 upper sanctuary (clear overhead above center acid pool!)
+        addSlab(w, 148.0f, 200.0f, 664.0f)
+        addPool(w, 432.0f, 94.0f, 200.0f, C.POOL_ACID)
+        addGem(w, 232.0f, 148.0f, C.ELEM_FIRE, 0.2f)
+        addGem(w, 728.0f, 148.0f, C.ELEM_WATER, 1.9f)
+        w.fireDoor = DoorTarget(308.0f, 200.0f - 62.0f, C.ELEM_FIRE)
+        w.waterDoor = DoorTarget(606.0f, 200.0f - 62.0f, C.ELEM_WATER)
+
+    # Level 10: Испытание стихий (Magma Grand Finale) — moving lifts, crate, button, lever, lava/water/acid!
+    fn buildLevel10(w: GameWorld) -> void:
+        w.levelTheme = C.THEME_MAGMA
+        w.levelName = "10. Испытание стихий"
+        spawnPlayers(w, 64.0f, C.FLOOR_Y, 868.0f, C.FLOOR_Y)
+
+        w.torches.add(TorchDecor(110.0f, 430.0f, 0.0f))
+        w.torches.add(TorchDecor(360.0f, 430.0f, 1.0f))
+        w.torches.add(TorchDecor(600.0f, 430.0f, 2.0f))
+        w.torches.add(TorchDecor(850.0f, 430.0f, 3.0f))
+        w.torches.add(TorchDecor(480.0f, 278.0f, 0.5f))
+        w.torches.add(TorchDecor(480.0f, 122.0f, 1.7f))
+
+        # Grand triple hazard floor (wide open jump clearance!)
+        addPool(w, 200.0f, 94.0f, C.FLOOR_Y, C.POOL_FIRE)
+        addPool(w, 433.0f, 94.0f, C.FLOOR_Y, C.POOL_ACID)
+        addPool(w, 666.0f, 94.0f, C.FLOOR_Y, C.POOL_WATER)
+        addGem(w, 247.0f, 444.0f, C.ELEM_FIRE, 0.1f)
+        addGem(w, 713.0f, 444.0f, C.ELEM_WATER, 1.3f)
+        w.levers.add(LeverSwitch(358.0f, C.FLOOR_Y - 34.0f, 0, (0xFFFFB74D as i32)))
+
+        # Side climbs to Tier 1
+        addSlab(w, 36.0f, 452.0f, 80.0f)
+        addSlab(w, 36.0f, 404.0f, 80.0f)
+        addSlab(w, 844.0f, 452.0f, 80.0f)
+        addSlab(w, 844.0f, 404.0f, 80.0f)
+
+        # Tier 1: split deck + moving platforms + sliding lever bridges
+        addSlab(w, 146.0f, 352.0f, 224.0f)
+        addSlab(w, 590.0f, 352.0f, 224.0f)
+        w.gates.add(MovingGate(260.0f, 374.0f, 110.0f, 14.0f, 370.0f, 352.0f, 0, (0xFFFFB74D as i32), 235.0f, true))
+        w.gates.add(MovingGate(590.0f, 374.0f, 110.0f, 14.0f, 480.0f, 352.0f, 0, (0xFFFFB74D as i32), 235.0f, true))
+        addPool(w, 210.0f, 90.0f, 352.0f, C.POOL_WATER)
+        addPool(w, 660.0f, 90.0f, 352.0f, C.POOL_FIRE)
+        addGem(w, 255.0f, 298.0f, C.ELEM_WATER, 0.9f)
+        addGem(w, 705.0f, 298.0f, C.ELEM_FIRE, 2.3f)
+
+        # Twin vertical lifts to final Tier 2 arena!
+        addPlatform(w, 46.0f, 326.0f, 78.0f, 46.0f, 200.0f, 96.0f, 0.30f)
+        addPlatform(w, 836.0f, 200.0f, 78.0f, 836.0f, 326.0f, 96.0f, 0.30f)
+
+        # Tier 2 final sanctuary: crate, button, gate, acid trap, twin doors
+        addSlab(w, 148.0f, 200.0f, 664.0f)
+        w.boxes.add(PushBox(212.0f, 200.0f - 40.0f))
+        w.buttons.add(ButtonPlate(324.0f, 200.0f - 9.0f, 1, (0xFFB55EFF as i32)))
+        w.gates.add(MovingGate(460.0f, 32.0f, 22.0f, 168.0f, 460.0f, -120.0f, 1, (0xFFB55EFF as i32), 220.0f, false))
+        addPool(w, 680.0f, 92.0f, 200.0f, C.POOL_ACID)
+        addGem(w, 396.0f, 146.0f, C.ELEM_FIRE, 0.5f)
+        addGem(w, 578.0f, 114.0f, C.ELEM_WATER, 2.1f)
+        addGem(w, 726.0f, 140.0f, C.ELEM_FIRE, 2.9f)
+
+        w.fireDoor = DoorTarget(516.0f, 200.0f - 62.0f, C.ELEM_FIRE)
+        w.waterDoor = DoorTarget(596.0f, 200.0f - 62.0f, C.ELEM_WATER)

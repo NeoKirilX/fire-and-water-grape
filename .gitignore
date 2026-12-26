@@ -1,0 +1,6 @@
+.manda_cache/
+*.dex
+*.apk
+*.apk.idsig
+__pycache__/
+_PoolDiag*.manda

@@ -1,0 +1,3 @@
+*.manda linguist-language=GrapeLang linguist-detectable=true
+*.kdl linguist-language=KDL
+assets/** linguist-vendored

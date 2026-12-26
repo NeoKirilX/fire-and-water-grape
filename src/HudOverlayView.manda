@@ -1,0 +1,564 @@
+package com.grape.firewater
+
+import android:
+    content.Context
+    graphics: Canvas, Paint, RectF, Typeface
+    view: KeyEvent, MotionEvent, View
+import java.lang.Math
+
+class HudOverlayView extends View:
+    var world: GameWorld
+    var paint: Paint
+    var rectF: RectF
+
+    var viewW: f32
+    var viewH: f32
+
+    var touchMaskFireLeft: bool
+    var touchMaskFireRight: bool
+    var touchMaskFireJump: bool
+    var touchMaskWaterLeft: bool
+    var touchMaskWaterRight: bool
+    var touchMaskWaterJump: bool
+
+    var keyFireLeft: bool
+    var keyFireRight: bool
+    var keyFireJump: bool
+    var keyWaterLeft: bool
+    var keyWaterRight: bool
+    var keyWaterJump: bool
+
+    var padFireLeft: RectF
+    var padFireRight: RectF
+    var padFireJump: RectF
+    var padWaterLeft: RectF
+    var padWaterRight: RectF
+    var padWaterJump: RectF
+
+    var btnTopPause: RectF
+    var btnTopRestart: RectF
+    var btnCenterMain: RectF
+    var btnCenterAlt: RectF
+    var btnLvl0: RectF
+    var btnLvl1: RectF
+    var btnLvl2: RectF
+    var btnLvl3: RectF
+    var btnLvl4: RectF
+    var btnLvl5: RectF
+    var btnLvl6: RectF
+    var btnLvl7: RectF
+    var btnLvl8: RectF
+    var btnLvl9: RectF
+    var ropeSign: RopeSign
+    var lastDrawTime: f32
+
+    init(ctx: Context, world: GameWorld):
+        super(ctx)
+        self.world = world
+        self.paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        self.rectF = RectF()
+        self.viewW = 1280.0f
+        self.viewH = 720.0f
+
+        self.touchMaskFireLeft = false
+        self.touchMaskFireRight = false
+        self.touchMaskFireJump = false
+        self.touchMaskWaterLeft = false
+        self.touchMaskWaterRight = false
+        self.touchMaskWaterJump = false
+
+        self.keyFireLeft = false
+        self.keyFireRight = false
+        self.keyFireJump = false
+        self.keyWaterLeft = false
+        self.keyWaterRight = false
+        self.keyWaterJump = false
+
+        self.padFireLeft = RectF()
+        self.padFireRight = RectF()
+        self.padFireJump = RectF()
+        self.padWaterLeft = RectF()
+        self.padWaterRight = RectF()
+        self.padWaterJump = RectF()
+
+        self.btnTopPause = RectF()
+        self.btnTopRestart = RectF()
+        self.btnCenterMain = RectF()
+        self.btnCenterAlt = RectF()
+        self.btnLvl0 = RectF()
+        self.btnLvl1 = RectF()
+        self.btnLvl2 = RectF()
+        self.btnLvl3 = RectF()
+        self.btnLvl4 = RectF()
+        self.btnLvl5 = RectF()
+        self.btnLvl6 = RectF()
+        self.btnLvl7 = RectF()
+        self.btnLvl8 = RectF()
+        self.btnLvl9 = RectF()
+        self.ropeSign = RopeSign()
+        self.lastDrawTime = 0.0f
+
+        self.setFocusable(true)
+        self.setFocusableInTouchMode(true)
+
+    fn syncInputs() -> void:
+        val f = self.world.fire
+        val wt = self.world.water
+        f.moveLeft = self.touchMaskFireLeft || self.keyFireLeft
+        f.moveRight = self.touchMaskFireRight || self.keyFireRight
+        wt.moveLeft = self.touchMaskWaterLeft || self.keyWaterLeft
+        wt.moveRight = self.touchMaskWaterRight || self.keyWaterRight
+
+        val fJumpNow = self.touchMaskFireJump || self.keyFireJump
+        if fJumpNow && !f.jumpHeld:
+            f.wantJump = true
+        f.jumpHeld = fJumpNow
+
+        val wJumpNow = self.touchMaskWaterJump || self.keyWaterJump
+        if wJumpNow && !wt.jumpHeld:
+            wt.wantJump = true
+        wt.jumpHeld = wJumpNow
+
+    fn computeLayout(wPx: i32, hPx: i32) -> void:
+        val fw = wPx > 0 ? (wPx as f32) : 1280.0f
+        val fh = hPx > 0 ? (hPx as f32) : 720.0f
+        self.viewW = fw
+        self.viewH = fh
+
+        val minDim = fw < fh ? fw : fh
+        val padSz = minDim * 0.145f
+        val gap = padSz * 0.16f
+        val bottomY = fh - padSz - minDim * 0.04f
+        val edge = minDim * 0.04f
+
+        self.padFireLeft.set(edge, bottomY, edge + padSz, bottomY + padSz)
+        self.padFireRight.set(edge + padSz + gap, bottomY, edge + padSz * 2.0f + gap, bottomY + padSz)
+        self.padFireJump.set(edge + padSz * 0.5f + gap * 0.5f, bottomY - padSz - gap, edge + padSz * 1.5f + gap * 0.5f, bottomY - gap)
+
+        val rEdge = fw - edge
+        self.padWaterRight.set(rEdge - padSz, bottomY, rEdge, bottomY + padSz)
+        self.padWaterLeft.set(rEdge - padSz * 2.0f - gap, bottomY, rEdge - padSz - gap, bottomY + padSz)
+        self.padWaterJump.set(rEdge - padSz * 1.5f - gap * 0.5f, bottomY - padSz - gap, rEdge - padSz * 0.5f - gap * 0.5f, bottomY - gap)
+
+        val hudSz = minDim * 0.088f
+        val hudTop = minDim * 0.022f
+        self.btnTopPause.set(fw - edge - hudSz, hudTop, fw - edge, hudTop + hudSz)
+        self.btnTopRestart.set(fw - edge - hudSz * 2.0f - gap * 0.8f, hudTop, fw - edge - hudSz - gap * 0.8f, hudTop + hudSz)
+
+        val cx = fw * 0.5f
+        val cy = fh * 0.5f
+        val bw = minDim * 0.44f
+        val bh = minDim * 0.115f
+        self.btnCenterMain.set(cx - bw * 0.5f, cy + minDim * 0.08f, cx + bw * 0.5f, cy + minDim * 0.08f + bh)
+        self.btnCenterAlt.set(cx - bw * 0.5f, cy + minDim * 0.08f + bh + gap, cx + bw * 0.5f, cy + minDim * 0.08f + bh * 2.0f + gap)
+
+        # Configure hanging asymmetric-rope physics sign for "in GrapeLang"
+        # Short LEFT rope, long RIGHT rope -> jaunty natural tilt!
+        self.ropeSign.configure(cx, cy - minDim * 0.16f, minDim * 0.36f, minDim / 720.0f)
+
+        # 10 compact level selector pills in 2 clean rows of 5
+        val lSz = minDim * 0.13f
+        val lGap = minDim * 0.022f
+        val totalW = lSz * 5.0f + lGap * 4.0f
+        val lStart = cx - totalW * 0.5f
+        val row1Y = cy + minDim * 0.21f
+        val row2Y = row1Y + lSz * 0.62f + lGap * 0.8f
+        for i in 0..10:
+            val row = i / 5
+            val col = i % 5
+            val lx = lStart + (col as f32) * (lSz + lGap)
+            val ly = row == 0 ? row1Y : row2Y
+            val rf = self.getLvlBtn(i)
+            rf.set(lx, ly, lx + lSz, ly + lSz * 0.58f)
+
+    fn getLvlBtn(idx: i32) -> RectF:
+        when idx:
+            0 -> return self.btnLvl0
+            1 -> return self.btnLvl1
+            2 -> return self.btnLvl2
+            3 -> return self.btnLvl3
+            4 -> return self.btnLvl4
+            5 -> return self.btnLvl5
+            6 -> return self.btnLvl6
+            7 -> return self.btnLvl7
+            8 -> return self.btnLvl8
+            else -> return self.btnLvl9
+
+    override fn onSizeChanged(w: i32, h: i32, oldw: i32, oldh: i32) -> void:
+        super.onSizeChanged(w, h, oldw, oldh)
+        self.computeLayout(w, h)
+
+    fn handleKey(code: i32, down: bool) -> bool:
+        if code == KeyEvent.KEYCODE_A:
+            self.keyFireLeft = down
+            return true
+        if code == KeyEvent.KEYCODE_D:
+            self.keyFireRight = down
+            return true
+        if code == KeyEvent.KEYCODE_W:
+            self.keyFireJump = down
+            return true
+        if code == KeyEvent.KEYCODE_DPAD_LEFT:
+            self.keyWaterLeft = down
+            return true
+        if code == KeyEvent.KEYCODE_DPAD_RIGHT:
+            self.keyWaterRight = down
+            return true
+        if code == KeyEvent.KEYCODE_DPAD_UP:
+            self.keyWaterJump = down
+            return true
+        if down && code == KeyEvent.KEYCODE_R && self.world.phase == C.PHASE_PLAYING:
+            Engine.restartLevel(self.world)
+            return true
+        if down && (code == KeyEvent.KEYCODE_P || code == KeyEvent.KEYCODE_ESCAPE):
+            if self.world.phase == C.PHASE_PLAYING:
+                self.world.phase = C.PHASE_PAUSED
+                return true
+            elif self.world.phase == C.PHASE_PAUSED:
+                self.world.phase = C.PHASE_PLAYING
+                return true
+        if down && (code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_SPACE):
+            if self.world.phase == C.PHASE_MENU:
+                Engine.startGame(self.world, self.world.levelIndex)
+                return true
+            elif self.world.phase == C.PHASE_DEAD:
+                Engine.restartLevel(self.world)
+                return true
+            elif self.world.phase == C.PHASE_LEVEL_CLEAR:
+                Engine.nextLevel(self.world)
+                return true
+            elif self.world.phase == C.PHASE_VICTORY:
+                Engine.startGame(self.world, 0)
+                return true
+        return false
+
+    fn hitPad(r: RectF, x: f32, y: f32, margin: f32) -> bool:
+        return x >= r.left - margin && x <= r.right + margin && y >= r.top - margin && y <= r.bottom + margin
+
+    override fn onTouchEvent(event: MotionEvent) -> bool:
+        val action = event.getActionMasked()
+        val count = event.getPointerCount()
+
+        if self.world.phase != C.PHASE_PLAYING:
+            if self.world.phase == C.PHASE_MENU:
+                val idx = event.getActionIndex()
+                val tx = event.getX(idx)
+                val ty = event.getY(idx)
+                if action == MotionEvent.ACTION_DOWN:
+                    if self.ropeSign.startGrab(tx, ty):
+                        return true
+                elif action == MotionEvent.ACTION_MOVE:
+                    if self.ropeSign.dragging:
+                        self.ropeSign.moveGrab(tx, ty)
+                        return true
+                elif action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL:
+                    if self.ropeSign.dragging:
+                        self.ropeSign.releaseGrab()
+                        return true
+            if action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP:
+                val idx = event.getActionIndex()
+                self.handleOverlayTap(event.getX(idx), event.getY(idx))
+            return true
+
+        if action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN:
+            val idx = event.getActionIndex()
+            val tx = event.getX(idx)
+            val ty = event.getY(idx)
+            if self.hitPad(self.btnTopPause, tx, ty, 10.0f):
+                self.world.phase = C.PHASE_PAUSED
+                self.clearTouchMasks()
+                return true
+            if self.hitPad(self.btnTopRestart, tx, ty, 10.0f):
+                Engine.restartLevel(self.world)
+                self.clearTouchMasks()
+                return true
+
+        self.clearTouchMasks()
+        if action == MotionEvent.ACTION_CANCEL:
+            return true
+
+        val skipIdx = (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) ? event.getActionIndex() : -1
+        for i in 0..count:
+            if i != skipIdx:
+                val tx = event.getX(i)
+                val ty = event.getY(i)
+                if self.hitPad(self.padFireLeft, tx, ty, 14.0f):
+                    self.touchMaskFireLeft = true
+                if self.hitPad(self.padFireRight, tx, ty, 14.0f):
+                    self.touchMaskFireRight = true
+                if self.hitPad(self.padFireJump, tx, ty, 14.0f):
+                    self.touchMaskFireJump = true
+                if self.hitPad(self.padWaterLeft, tx, ty, 14.0f):
+                    self.touchMaskWaterLeft = true
+                if self.hitPad(self.padWaterRight, tx, ty, 14.0f):
+                    self.touchMaskWaterRight = true
+                if self.hitPad(self.padWaterJump, tx, ty, 14.0f):
+                    self.touchMaskWaterJump = true
+        return true
+
+    fn clearTouchMasks() -> void:
+        self.touchMaskFireLeft = false
+        self.touchMaskFireRight = false
+        self.touchMaskFireJump = false
+        self.touchMaskWaterLeft = false
+        self.touchMaskWaterRight = false
+        self.touchMaskWaterJump = false
+
+    fn handleOverlayTap(tx: f32, ty: f32) -> void:
+        val ph = self.world.phase
+        if ph == C.PHASE_MENU:
+            for i in 0..10:
+                if self.hitPad(self.getLvlBtn(i), tx, ty, 6.0f):
+                    Engine.startGame(self.world, i)
+                    return
+            if self.hitPad(self.btnCenterMain, tx, ty, 14.0f):
+                Engine.startGame(self.world, self.world.levelIndex)
+                return
+        elif ph == C.PHASE_PAUSED:
+            if self.hitPad(self.btnCenterMain, tx, ty, 12.0f):
+                self.world.phase = C.PHASE_PLAYING
+                return
+            if self.hitPad(self.btnCenterAlt, tx, ty, 12.0f):
+                self.world.phase = C.PHASE_MENU
+                return
+        elif ph == C.PHASE_DEAD:
+            if self.hitPad(self.btnCenterMain, tx, ty, 14.0f):
+                Engine.restartLevel(self.world)
+                return
+            if self.hitPad(self.btnCenterAlt, tx, ty, 12.0f):
+                self.world.phase = C.PHASE_MENU
+                return
+        elif ph == C.PHASE_LEVEL_CLEAR:
+            if self.hitPad(self.btnCenterMain, tx, ty, 14.0f):
+                Engine.nextLevel(self.world)
+                return
+            if self.hitPad(self.btnCenterAlt, tx, ty, 12.0f):
+                Engine.restartLevel(self.world)
+                return
+        elif ph == C.PHASE_VICTORY:
+            if self.hitPad(self.btnCenterMain, tx, ty, 14.0f):
+                Engine.startGame(self.world, 0)
+                return
+            if self.hitPad(self.btnCenterAlt, tx, ty, 12.0f):
+                self.world.phase = C.PHASE_MENU
+                return
+
+    override fn onDraw(canvas: Canvas) -> void:
+        val w = self.world
+        val p = self.paint
+        val rf = self.rectF
+        val minDim = self.viewW < self.viewH ? self.viewW : self.viewH
+        val fontSize = minDim * 0.036f
+
+        # Top HUD pill
+        p.setStyle(Paint.Style.FILL)
+        p.setTypeface(Typeface.DEFAULT_BOLD)
+        p.setTextSize(fontSize)
+        p.setTextAlign(Paint.Align.LEFT)
+
+        val pillH = minDim * 0.078f
+        val pillY = minDim * 0.022f
+        val pillX = minDim * 0.035f
+        p.setColor((0xB80E1614 as i32))
+        rf.set(pillX, pillY, pillX + minDim * 0.56f, pillY + pillH)
+        canvas.drawRoundRect(rf, pillH * 0.5f, pillH * 0.5f, p)
+
+        p.setColor((0xFFFF5252 as i32))
+        canvas.drawCircle(pillX + pillH * 0.45f, pillY + pillH * 0.5f, fontSize * 0.36f, p)
+        p.setColor((0xFFFFFFFF as i32))
+        canvas.drawText(f"{w.gotGemsRed}/{w.totalGemsRed}", pillX + pillH * 0.85f, pillY + pillH * 0.65f, p)
+
+        p.setColor((0xFF40C4FF as i32))
+        canvas.drawCircle(pillX + minDim * 0.19f, pillY + pillH * 0.5f, fontSize * 0.36f, p)
+        p.setColor((0xFFFFFFFF as i32))
+        canvas.drawText(f"{w.gotGemsBlue}/{w.totalGemsBlue}", pillX + minDim * 0.23f, pillY + pillH * 0.65f, p)
+
+        val totalSec = w.levelTime as i32
+        val mins = totalSec / 60
+        val secs = totalSec % 60
+        val secStr = secs < 10 ? f"0{secs}" : f"{secs}"
+        p.setColor((0xFFE6C88A as i32))
+        canvas.drawText(f"{mins}:{secStr}", pillX + minDim * 0.35f, pillY + pillH * 0.65f, p)
+
+        p.setTextAlign(Paint.Align.CENTER)
+        p.setColor((0xFFEAF2EE as i32))
+        canvas.drawText(w.levelName, self.viewW * 0.5f, pillY + pillH * 0.65f, p)
+
+        if w.phase == C.PHASE_PLAYING:
+            p.setColor((0xB80E1614 as i32))
+            canvas.drawRoundRect(self.btnTopRestart, 14.0f, 14.0f, p)
+            p.setColor((0xFFE8F0EC as i32))
+            p.setTextSize(fontSize * 1.15f)
+            canvas.drawText("↻", self.btnTopRestart.centerX(), self.btnTopRestart.centerY() + fontSize * 0.4f, p)
+
+            p.setColor((0xB80E1614 as i32))
+            canvas.drawRoundRect(self.btnTopPause, 14.0f, 14.0f, p)
+            p.setColor((0xFFE8F0EC as i32))
+            canvas.drawText("❚❚", self.btnTopPause.centerX(), self.btnTopPause.centerY() + fontSize * 0.36f, p)
+
+            self.drawPad(canvas, p, self.padFireLeft, "◀", self.touchMaskFireLeft, (0xCCFF5722 as i32))
+            self.drawPad(canvas, p, self.padFireRight, "▶", self.touchMaskFireRight, (0xCCFF5722 as i32))
+            self.drawPad(canvas, p, self.padFireJump, "▲", self.touchMaskFireJump, (0xCCFF8A50 as i32))
+            self.drawPad(canvas, p, self.padWaterLeft, "◀", self.touchMaskWaterLeft, (0xCC03A9F4 as i32))
+            self.drawPad(canvas, p, self.padWaterRight, "▶", self.touchMaskWaterRight, (0xCC03A9F4 as i32))
+            self.drawPad(canvas, p, self.padWaterJump, "▲", self.touchMaskWaterJump, (0xCC4FC3F7 as i32))
+        else:
+            self.drawOverlay(canvas, p, rf, minDim)
+
+    fn drawPad(canvas: Canvas, p: Paint, r: RectF, label: String, pressed: bool, baseColor: i32) -> void:
+        val bg = pressed ? baseColor : (0x4D14201C as i32)
+        val border = pressed ? (0xFFFFFFFF as i32) : baseColor
+        p.setStyle(Paint.Style.FILL)
+        p.setColor(bg)
+        canvas.drawRoundRect(r, 22.0f, 22.0f, p)
+        p.setStyle(Paint.Style.STROKE)
+        p.setStrokeWidth(3.0f)
+        p.setColor(border)
+        canvas.drawRoundRect(r, 22.0f, 22.0f, p)
+        p.setStyle(Paint.Style.FILL)
+        p.setColor((0xEEFFFFFF as i32))
+        p.setTextAlign(Paint.Align.CENTER)
+        p.setTextSize(r.height() * 0.42f)
+        canvas.drawText(label, r.centerX(), r.centerY() + r.height() * 0.15f, p)
+
+    fn drawButton(canvas: Canvas, p: Paint, r: RectF, text: String, fillCol: i32) -> void:
+        p.setStyle(Paint.Style.FILL)
+        p.setColor(fillCol)
+        canvas.drawRoundRect(r, r.height() * 0.45f, r.height() * 0.45f, p)
+        p.setStyle(Paint.Style.STROKE)
+        p.setStrokeWidth(2.5f)
+        p.setColor((0x55FFFFFF as i32))
+        canvas.drawRoundRect(r, r.height() * 0.45f, r.height() * 0.45f, p)
+        p.setStyle(Paint.Style.FILL)
+        p.setColor((0xFFFFFFFF as i32))
+        p.setTextAlign(Paint.Align.CENTER)
+        p.setTextSize(r.height() * 0.42f)
+        p.setTypeface(Typeface.DEFAULT_BOLD)
+        canvas.drawText(text, r.centerX(), r.centerY() + r.height() * 0.15f, p)
+
+    fn drawOverlay(canvas: Canvas, p: Paint, rf: RectF, minDim: f32) -> void:
+        val w = self.world
+        val cx = self.viewW * 0.5f
+        val cy = self.viewH * 0.5f
+
+        p.setColor((0xA6080E0C as i32))
+        canvas.drawRect(0.0f, 0.0f, self.viewW, self.viewH, p)
+
+        val cardW = minDim * 1.06f
+        val cardH = minDim * 0.72f
+        p.setColor((0xEC16221E as i32))
+        rf.set(cx - cardW * 0.5f, cy - cardH * 0.48f, cx + cardW * 0.5f, cy + cardH * 0.54f)
+        canvas.drawRoundRect(rf, 30.0f, 30.0f, p)
+        p.setStyle(Paint.Style.STROKE)
+        p.setStrokeWidth(3.0f)
+        p.setColor((0xFF5D8F5A as i32))
+        canvas.drawRoundRect(rf, 30.0f, 30.0f, p)
+        p.setStyle(Paint.Style.FILL)
+
+        p.setTextAlign(Paint.Align.CENTER)
+        p.setTypeface(Typeface.DEFAULT_BOLD)
+
+        if w.phase == C.PHASE_MENU:
+            # Step hanging rope physics smoothly every frame!
+            var rdt = w.elapsedTime - self.lastDrawTime
+            self.lastDrawTime = w.elapsedTime
+            if rdt <= 0.0f || rdt > 0.05f:
+                rdt = 0.016f
+            self.ropeSign.step(rdt)
+
+            p.setTextSize(minDim * 0.10f)
+            p.setColor((0xFFFF7043 as i32))
+            canvas.drawText("ОГОНЬ", cx - minDim * 0.18f, cy - minDim * 0.19f, p)
+            p.setColor((0xFFE6C88A as i32))
+            canvas.drawText("и", cx, cy - minDim * 0.19f, p)
+            p.setColor((0xFF4FC3F7 as i32))
+            canvas.drawText("ВОДА", cx + minDim * 0.18f, cy - minDim * 0.19f, p)
+
+            # Draw asymmetric hanging ropes (LEFT short, RIGHT long!) + brass nails + tilted sign!
+            val rs = self.ropeSign
+            p.setStyle(Paint.Style.STROKE)
+            p.setStrokeWidth(4.5f)
+            p.setColor((0xFFC49A6C as i32))
+            canvas.drawLine(rs.axL, rs.ayL, rs.lx, rs.ly, p)
+            canvas.drawLine(rs.axR, rs.ayR, rs.rx, rs.ry, p)
+            # Subtle rope highlight strand
+            p.setStrokeWidth(1.5f)
+            p.setColor((0xFFE6C88A as i32))
+            canvas.drawLine(rs.axL + 1.0f, rs.ayL, rs.lx + 1.0f, rs.ly, p)
+            canvas.drawLine(rs.axR + 1.0f, rs.ayR, rs.rx + 1.0f, rs.ry, p)
+
+            # Brass anchor rivets at top
+            p.setStyle(Paint.Style.FILL)
+            p.setColor((0xFFFFB74D as i32))
+            canvas.drawCircle(rs.axL, rs.ayL, 5.5f, p)
+            canvas.drawCircle(rs.axR, rs.ayR, 5.5f, p)
+            p.setColor((0xFF3E2723 as i32))
+            canvas.drawCircle(rs.axL, rs.ayL, 2.2f, p)
+            canvas.drawCircle(rs.axR, rs.ayR, 2.2f, p)
+
+            # Hanging tilted "in GrapeLang" plaque
+            val sCx = rs.centerX()
+            val sCy = rs.centerY()
+            val angleDeg = (Math.atan2((rs.ry - rs.ly) as f64, (rs.rx - rs.lx) as f64) * 57.29578) as f32
+            val signW = rs.barLen + minDim * 0.055f
+            val signH = minDim * 0.088f
+            canvas.save()
+            canvas.translate(sCx, sCy)
+            canvas.rotate(angleDeg)
+            # Dark temple wood/stone plaque
+            p.setColor((0xEE23332C as i32))
+            rf.set(-signW * 0.5f, -signH * 0.30f, signW * 0.5f, signH * 0.72f)
+            canvas.drawRoundRect(rf, 14.0f, 14.0f, p)
+            p.setStyle(Paint.Style.STROKE)
+            p.setStrokeWidth(2.8f)
+            p.setColor((0xFF7CB342 as i32))
+            canvas.drawRoundRect(rf, 14.0f, 14.0f, p)
+            # Brass eyelets where ropes attach
+            p.setStyle(Paint.Style.FILL)
+            p.setColor((0xFFFFCA28 as i32))
+            canvas.drawCircle(-rs.barLen * 0.5f, 0.0f, 5.0f, p)
+            canvas.drawCircle(rs.barLen * 0.5f, 0.0f, 5.0f, p)
+            # Crisp "in GrapeLang" text centered on tilted swinging plaque!
+            p.setTextAlign(Paint.Align.CENTER)
+            p.setTextSize(minDim * 0.044f)
+            p.setColor((0xFFEAF7E4 as i32))
+            canvas.drawText("in GrapeLang", 0.0f, signH * 0.38f, p)
+            canvas.restore()
+
+            self.drawButton(canvas, p, self.btnCenterMain, "ИГРАТЬ", (0xFF43A047 as i32))
+            for i in 0..10:
+                val col = (i == 0 || i == 1 || i == 7) ? (0xFF2E5742 as i32) : ((i == 2 || i == 5 || i == 8) ? (0xFF1F4E66 as i32) : (0xFF6B3420 as i32))
+                self.drawButton(canvas, p, self.getLvlBtn(i), f"{i + 1}", col)
+        elif w.phase == C.PHASE_PAUSED:
+            p.setTextSize(minDim * 0.085f)
+            p.setColor((0xFFFFFFFF as i32))
+            canvas.drawText("ПАУЗА", cx, cy - minDim * 0.11f, p)
+            self.drawButton(canvas, p, self.btnCenterMain, "ПРОДОЛЖИТЬ", (0xFF43A047 as i32))
+            self.drawButton(canvas, p, self.btnCenterAlt, "В МЕНЮ", (0xFF455A64 as i32))
+        elif w.phase == C.PHASE_DEAD:
+            p.setTextSize(minDim * 0.078f)
+            p.setColor((0xFFFF5252 as i32))
+            canvas.drawText("ПОТРАЧЕНО!", cx, cy - minDim * 0.13f, p)
+            p.setTextSize(minDim * 0.038f)
+            p.setColor((0xFFCFD8DC as i32))
+            canvas.drawText("Стихии не терпят ошибок", cx, cy - minDim * 0.05f, p)
+            self.drawButton(canvas, p, self.btnCenterMain, "ЕЩЁ РАЗ", (0xFFE65100 as i32))
+            self.drawButton(canvas, p, self.btnCenterAlt, "В МЕНЮ", (0xFF455A64 as i32))
+        elif w.phase == C.PHASE_LEVEL_CLEAR:
+            p.setTextSize(minDim * 0.074f)
+            p.setColor((0xFF69F0AE as i32))
+            canvas.drawText("УРОВЕНЬ ПРОЙДЕН!", cx, cy - minDim * 0.13f, p)
+            p.setTextSize(minDim * 0.042f)
+            p.setColor((0xFFE6C88A as i32))
+            canvas.drawText(f"Кристаллы: {w.gotGemsRed}/{w.totalGemsRed} 🔥  •  {w.gotGemsBlue}/{w.totalGemsBlue} 💧", cx, cy - minDim * 0.05f, p)
+            self.drawButton(canvas, p, self.btnCenterMain, "ДАЛЕЕ", (0xFF43A047 as i32))
+            self.drawButton(canvas, p, self.btnCenterAlt, "ЗАНОВО", (0xFF455A64 as i32))
+        elif w.phase == C.PHASE_VICTORY:
+            p.setTextSize(minDim * 0.078f)
+            p.setColor((0xFFFFD54F as i32))
+            canvas.drawText("ВСЕ 10 ХРАМОВ ПРОЙДЕНЫ!", cx, cy - minDim * 0.13f, p)
+            p.setTextSize(minDim * 0.042f)
+            p.setColor((0xFFE0F2F1 as i32))
+            canvas.drawText(f"Смертей за поход: {w.deaths}", cx, cy - minDim * 0.05f, p)
+            self.drawButton(canvas, p, self.btnCenterMain, "СНАЧАЛА", (0xFF43A047 as i32))
+            self.drawButton(canvas, p, self.btnCenterAlt, "В МЕНЮ", (0xFF455A64 as i32))

@@ -1,0 +1,72 @@
+package com.grape.firewater
+
+import android:
+    app.Activity
+    content.pm.ActivityInfo
+    os.Bundle
+    view: KeyEvent, View, Window, WindowManager
+    widget.FrameLayout
+
+@activity(launcher=true, exported=true, label="Огонь и Вода")
+class MainActivity extends Activity:
+    var glView: GLGameView
+    var hudView: HudOverlayView
+    var sfx: SoundEngine
+
+    init():
+        super()
+
+    override fn onCreate(savedInstanceState: Bundle) -> void:
+        self.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        super.onCreate(savedInstanceState)
+        self.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
+        val win = self.getWindow()
+        if win != null:
+            win.setFlags(
+                WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                WindowManager.LayoutParams.FLAG_FULLSCREEN
+            )
+            val decor = win.getDecorView()
+            if decor != null:
+                val flags = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                decor.setSystemUiVisibility(flags)
+
+        val world = GameWorld()
+        val gl = GLGameView(self, world)
+        val hud = HudOverlayView(self, world)
+        val sfx = SoundEngine(self)
+        gl.renderer.hud = hud
+        gl.renderer.sfx = sfx
+        self.glView = gl
+        self.hudView = hud
+        self.sfx = sfx
+
+        val root = FrameLayout(self)
+        root.addView(gl)
+        root.addView(hud)
+        self.setContentView(root)
+
+    override fn onResume() -> void:
+        super.onResume()
+        if self.glView != null:
+            self.glView.onResume()
+
+    override fn onPause() -> void:
+        if self.glView != null:
+            self.glView.onPause()
+        super.onPause()
+
+    override fn onDestroy() -> void:
+        if self.sfx != null:
+            self.sfx.release()
+        super.onDestroy()
+
+    override fn onKeyDown(keyCode: i32, event: KeyEvent) -> bool:
+        if self.hudView != null && self.hudView.handleKey(keyCode, true):
+            return true
+        return super.onKeyDown(keyCode, event)
+
+    override fn onKeyUp(keyCode: i32, event: KeyEvent) -> bool:
+        if self.hudView != null && self.hudView.handleKey(keyCode, false):
+            return true
+        return super.onKeyUp(keyCode, event)

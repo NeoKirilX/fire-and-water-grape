@@ -1,0 +1,248 @@
+package com.grape.firewater
+
+import android:
+    content.Context
+    opengl: GLES20, GLSurfaceView, Matrix
+    util.Log
+import java.lang: Math, System
+import java.nio: ByteBuffer, ByteOrder, FloatBuffer
+import javax.microedition.khronos: egl.EGLConfig, opengles.GL10
+
+# 100% pure-code 8-bit GLES20 renderer — ZERO images, ZERO PNGs, ZERO external shader files!
+class GameGLRenderer implements GLSurfaceView.Renderer:
+    var ctx: Context
+    var world: GameWorld
+    var hud: HudOverlayView
+    var sfx: SoundEngine
+
+    var lastFrameMs: i64
+    var viewW: i32
+    var viewH: i32
+    var projMat: [f32]
+    var mvpMat: [f32]
+    var modelMat: [f32]
+    var quadBuf: FloatBuffer
+
+    var progSolid: i32
+    var uPos: i32
+    var uProj: i32
+    var uColor: i32
+
+    init(ctx: Context, world: GameWorld):
+        self.ctx = ctx
+        self.world = world
+        self.hud = null
+        self.sfx = null
+        self.lastFrameMs = 0
+        self.viewW = 1280
+        self.viewH = 720
+        self.projMat = newFloatArray(16)
+        self.mvpMat = newFloatArray(16)
+        self.modelMat = newFloatArray(16)
+
+        val bb = ByteBuffer.allocateDirect(32)
+        bb.order(ByteOrder.nativeOrder())
+        val fb = bb.asFloatBuffer()
+        fb.put(0.0f)
+        fb.put(0.0f)
+        fb.put(1.0f)
+        fb.put(0.0f)
+        fb.put(0.0f)
+        fb.put(1.0f)
+        fb.put(1.0f)
+        fb.put(1.0f)
+        fb.position(0)
+        self.quadBuf = fb
+
+    fn compileShader(kind: i32, src: String, label: String) -> i32:
+        val sh = GLES20.glCreateShader(kind)
+        GLES20.glShaderSource(sh, src)
+        GLES20.glCompileShader(sh)
+        val status = newIntArray(1)
+        GLES20.glGetShaderiv(sh, GLES20.GL_COMPILE_STATUS, status, 0)
+        if status[0] == 0:
+            Log.e("FireWaterGL", f"Shader compile fail [{label}]: {GLES20.glGetShaderInfoLog(sh)}")
+        return sh
+
+    override fn onSurfaceCreated(gl: GL10, config: EGLConfig) -> void:
+        GLES20.glClearColor(0.04f, 0.06f, 0.05f, 1.0f)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+
+        val vSrc = "attribute vec2 aPos; uniform mat4 uProj; void main() { gl_Position = uProj * vec4(aPos, 0.0, 1.0); }"
+        val fSrc = "precision mediump float; uniform vec4 uColor; void main() { gl_FragColor = uColor; }"
+        val vs = self.compileShader(GLES20.GL_VERTEX_SHADER, vSrc, "vert")
+        val fs = self.compileShader(GLES20.GL_FRAGMENT_SHADER, fSrc, "frag")
+        val prog = GLES20.glCreateProgram()
+        GLES20.glAttachShader(prog, vs)
+        GLES20.glAttachShader(prog, fs)
+        GLES20.glLinkProgram(prog)
+        self.progSolid = prog
+        self.uPos = GLES20.glGetAttribLocation(prog, "aPos")
+        self.uProj = GLES20.glGetUniformLocation(prog, "uProj")
+        self.uColor = GLES20.glGetUniformLocation(prog, "uColor")
+
+        self.lastFrameMs = System.currentTimeMillis()
+        Log.i("FireWaterGL", "Pure 8-bit procedural renderer ready (0 images!)")
+
+    override fn onSurfaceChanged(gl: GL10, width: i32, height: i32) -> void:
+        self.viewW = width > 0 ? width : 1280
+        self.viewH = height > 0 ? height : 720
+        GLES20.glViewport(0, 0, self.viewW, self.viewH)
+
+        val fw = self.viewW as f32
+        val fh = self.viewH as f32
+        val sx = fw / C.WORLD_W
+        val sy = fh / C.WORLD_H
+        val sc = sx < sy ? sx : sy
+        val visW = fw / sc
+        val visH = fh / sc
+        val padX = (visW - C.WORLD_W) * 0.5f
+        val padY = (visH - C.WORLD_H) * 0.5f
+        Matrix.orthoM(self.projMat, 0, -padX, C.WORLD_W + padX, C.WORLD_H + padY, -padY, -1.0f, 1.0f)
+
+    fn drawColorRect(x: f32, y: f32, w: f32, h: f32, argb: i32) -> void:
+        val a = (((argb >>> 24) & 0xFF) as f32) / 255.0f
+        val r = (((argb >>> 16) & 0xFF) as f32) / 255.0f
+        val g = (((argb >>> 8) & 0xFF) as f32) / 255.0f
+        val b = ((argb & 0xFF) as f32) / 255.0f
+        val model = self.modelMat
+        Matrix.setIdentityM(model, 0)
+        Matrix.translateM(model, 0, x, y, 0.0f)
+        Matrix.scaleM(model, 0, w, h, 1.0f)
+        Matrix.multiplyMM(self.mvpMat, 0, self.projMat, 0, model, 0)
+        GLES20.glUniformMatrix4fv(self.uProj, 1, false, self.mvpMat, 0)
+        GLES20.glUniform4f(self.uColor, r, g, b, a)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+
+    override fn onDrawFrame(gl: GL10) -> void:
+        val now = System.currentTimeMillis()
+        var dtMs = now - self.lastFrameMs
+        self.lastFrameMs = now
+        if dtMs < 1:
+            dtMs = 16
+        if dtMs > 40:
+            dtMs = 40
+        val dt = (dtMs as f32) / 1000.0f
+
+        if self.hud != null:
+            self.hud.syncInputs()
+        Engine.step(self.world, dt)
+        if self.sfx != null:
+            self.sfx.flush(self.world)
+        val w = self.world
+        val t = w.elapsedTime
+        val theme = w.levelTheme
+
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+        GLES20.glUseProgram(self.progSolid)
+        self.quadBuf.position(0)
+        GLES20.glVertexAttribPointer(self.uPos, 2, GLES20.GL_FLOAT, false, 8, self.quadBuf)
+        GLES20.glEnableVertexAttribArray(self.uPos)
+
+        var sx = 0.0f
+        var sy = 0.0f
+        if w.shakeTimer > 0.0f:
+            val amp = w.shakeTimer * 16.0f
+            sx = (Math.sin((t * 58.0f) as f64) as f32) * amp
+            sy = (Math.cos((t * 49.0f) as f64) as f32) * amp
+
+        # 1. Pure 8-bit procedural cave/temple background
+        SpriteAnim.drawBg8Bit(self, theme, t, sx, sy)
+
+        # 2. Animated wall sconces
+        val _torches = w.torches
+        val _n_torches = _torches.size()
+        for i in 0.._n_torches:
+            val tr = _torches.get(i) as TorchDecor
+            SpriteAnim.drawTorch8Bit(self, tr.x + sx, tr.y + sy, t, tr.phase)
+
+        # 3. 8-bit arched temple doors
+        SpriteAnim.drawDoor8Bit(self, w.fireDoor, t, sx, sy)
+        SpriteAnim.drawDoor8Bit(self, w.waterDoor, t, sx, sy)
+
+        # 4. 8-bit beveled stone blocks & slabs
+        val _solids = w.solids
+        val _n_solids = _solids.size()
+        for i in 0.._n_solids:
+            SpriteAnim.drawStone8Bit(self, _solids.get(i) as SolidRect, theme, sx, sy)
+
+        # 5. Moving platforms / tracks ("передвигающися дорожки")
+        val _platforms = w.platforms
+        val _n_platforms = _platforms.size()
+        for i in 0.._n_platforms:
+            SpriteAnim.drawMovingPlatform8Bit(self, _platforms.get(i) as MovingPlatform, t, sx, sy)
+
+        # 6. Pressure buttons
+        val _buttons = w.buttons
+        val _n_buttons = _buttons.size()
+        for i in 0.._n_buttons:
+            val btn = _buttons.get(i) as ButtonPlate
+            val sink = btn.pressed ? 5.0f : 0.0f
+            self.drawColorRect(btn.x - 3.0f + sx, btn.y + btn.h - 3.0f + sy, btn.w + 6.0f, 5.0f, (0xFF263238 as i32))
+            self.drawColorRect(btn.x + sx, btn.y + sink + sy, btn.w, btn.h - sink + 2.0f, btn.colorArgb)
+
+        # 7. Toggle levers
+        val _levers = w.levers
+        val _n_levers = _levers.size()
+        for i in 0.._n_levers:
+            val lv = _levers.get(i) as LeverSwitch
+            self.drawColorRect(lv.x + 2.0f + sx, lv.y + lv.h - 8.0f + sy, lv.w - 4.0f, 8.0f, (0xFF455A64 as i32))
+            val knobX = lv.toggled ? (lv.x + lv.w - 6.0f + sx) : (lv.x - 4.0f + sx)
+            self.drawColorRect(lv.x + lv.w * 0.5f - 2.5f + sx, lv.y + 6.0f + sy, 5.0f, lv.h - 10.0f, (0xFFB0BEC5 as i32))
+            self.drawColorRect(knobX - 2.0f, lv.y + sy, 14.0f, 14.0f, (0xFF263238 as i32))
+            self.drawColorRect(knobX, lv.y + 2.0f + sy, 10.0f, 10.0f, lv.colorArgb)
+
+        # 8. Moving gates / bridges
+        val _gates = w.gates
+        val _n_gates = _gates.size()
+        for i in 0.._n_gates:
+            val g = _gates.get(i) as MovingGate
+            self.drawColorRect(g.x + sx, g.y + sy, g.w, g.h, g.colorArgb)
+            self.drawColorRect(g.x + 3.0f + sx, g.y + 3.0f + sy, g.w - 6.0f, g.h - 6.0f, (0xFF37474F as i32))
+            self.drawColorRect(g.x + 3.0f + sx, g.y + 3.0f + sy, g.w - 6.0f, 3.0f, (0x88FFFFFF as i32))
+
+        # 9. 8-bit wooden push crates
+        val _boxes = w.boxes
+        val _n_boxes = _boxes.size()
+        for i in 0.._n_boxes:
+            SpriteAnim.drawCrate8Bit(self, _boxes.get(i) as PushBox, sx, sy)
+
+        # 10. Animated 8-bit spinning gems
+        val _gems = w.gems
+        val _n_gems = _gems.size()
+        for i in 0.._n_gems:
+            SpriteAnim.drawGem8Bit(self, _gems.get(i) as GemItem, t, sx, sy)
+
+        # 11. Animated 8-bit Fireboy & Watergirl
+        SpriteAnim.drawChar8Bit(self, w.fire, t, sx, sy)
+        SpriteAnim.drawChar8Bit(self, w.water, t, sx, sy)
+
+        # 12. Recessed 8-bit animated Lava / Water / Acid pools
+        val _pools = w.pools
+        val _n_pools = _pools.size()
+        for i in 0.._n_pools:
+            SpriteAnim.drawPool8Bit(self, _pools.get(i) as PoolHazard, t, sx, sy)
+
+        # 13. Chunky 8-bit square pixel particles
+        val _particles = w.particles
+        val _n_particles = _particles.size()
+        for i in 0.._n_particles:
+            val pt = _particles.get(i) as Particle
+            if pt.active:
+                val sz = pt.size * 1.4f
+                self.drawColorRect(pt.x - sz * 0.5f + sx, pt.y - sz * 0.5f + sy, sz, sz, pt.colorArgb)
+
+        if self.hud != null:
+            self.hud.postInvalidate()
+
+class GLGameView extends GLSurfaceView:
+    var renderer: GameGLRenderer
+
+    init(ctx: Context, world: GameWorld):
+        super(ctx)
+        self.setEGLContextClientVersion(2)
+        val r = GameGLRenderer(ctx, world)
+        self.renderer = r
+        self.setRenderer(r)
+        self.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY)

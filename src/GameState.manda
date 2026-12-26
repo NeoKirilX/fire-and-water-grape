@@ -1,0 +1,622 @@
+package com.grape.firewater
+
+import java.util.ArrayList
+
+object C:
+    # Virtual world constants (960 x 540 crisp 16:9 HD space)
+    static val WORLD_W: f32 = 960.0f
+    static val WORLD_H: f32 = 540.0f
+    static val WALL_W: f32 = 36.0f
+    static val CEIL_H: f32 = 32.0f
+    static val FLOOR_Y: f32 = 500.0f
+    static val SLAB_H: f32 = 22.0f
+
+    static val PLAYER_W: f32 = 28.0f
+    static val PLAYER_H: f32 = 42.0f
+    # Generous, snappy platformer physics (apex=113px, horizontal reach=245px!)
+    static val GRAVITY: f32 = 1220.0f
+    static val JUMP_VY: f32 = -525.0f
+    static val MOVE_VX: f32 = 285.0f
+    static val MAX_FALL: f32 = 740.0f
+
+    static val POOL_FIRE: i32 = 1
+    static val POOL_WATER: i32 = 2
+    static val POOL_ACID: i32 = 3
+
+    static val ELEM_FIRE: i32 = 1
+    static val ELEM_WATER: i32 = 2
+
+    static val THEME_FOREST: i32 = 0
+    static val THEME_MAGMA: i32 = 1
+    static val THEME_CRYSTAL: i32 = 2
+
+    static val PHASE_MENU: i32 = 0
+    static val PHASE_PLAYING: i32 = 1
+    static val PHASE_PAUSED: i32 = 2
+    static val PHASE_DEAD: i32 = 3
+    static val PHASE_LEVEL_CLEAR: i32 = 4
+    static val PHASE_VICTORY: i32 = 5
+
+    static val MAX_LEVELS: i32 = 10
+
+    static val SFX_JUMP: i32 = 1
+    static val SFX_GEM_FIRE: i32 = 2
+    static val SFX_GEM_WATER: i32 = 4
+    static val SFX_BUTTON: i32 = 8
+    static val SFX_LEVER: i32 = 16
+    static val SFX_DEATH: i32 = 32
+    static val SFX_CLEAR: i32 = 64
+    static val SFX_VICTORY: i32 = 128
+
+class SolidRect:
+    var x: f32
+    var y: f32
+    var w: f32
+    var h: f32
+    var isSlab: bool
+
+    init(x: f32, y: f32, w: f32, h: f32, isSlab: bool):
+        self.x = x
+        self.y = y
+        self.w = w
+        self.h = h
+        self.isSlab = isSlab
+
+class PoolHazard:
+    var x: f32
+    var y: f32
+    var w: f32
+    var h: f32
+    var kind: i32
+
+    init(x: f32, y: f32, w: f32, h: f32, kind: i32):
+        self.x = x
+        self.y = y
+        self.w = w
+        self.h = h
+        self.kind = kind
+
+class GemItem:
+    var x: f32
+    var y: f32
+    var kind: i32
+    var collected: bool
+    var bobPhase: f32
+
+    init(x: f32, y: f32, kind: i32, bobPhase: f32):
+        self.x = x
+        self.y = y
+        self.kind = kind
+        self.collected = false
+        self.bobPhase = bobPhase
+
+class DoorTarget:
+    var x: f32
+    var y: f32
+    var w: f32
+    var h: f32
+    var kind: i32
+    var openAmount: f32
+
+    init(x: f32, y: f32, kind: i32):
+        self.x = x
+        self.y = y
+        self.w = 46.0f
+        self.h = 62.0f
+        self.kind = kind
+        self.openAmount = 0.0f
+
+class ButtonPlate:
+    var x: f32
+    var y: f32
+    var w: f32
+    var h: f32
+    var group: i32
+    var colorArgb: i32
+    var pressed: bool
+
+    init(x: f32, y: f32, group: i32, colorArgb: i32):
+        self.x = x
+        self.y = y
+        self.w = 40.0f
+        self.h = 9.0f
+        self.group = group
+        self.colorArgb = colorArgb
+        self.pressed = false
+
+class LeverSwitch:
+    var x: f32
+    var y: f32
+    var w: f32
+    var h: f32
+    var group: i32
+    var colorArgb: i32
+    var toggled: bool
+    var cooldown: f32
+
+    init(x: f32, y: f32, group: i32, colorArgb: i32):
+        self.x = x
+        self.y = y
+        self.w = 28.0f
+        self.h = 34.0f
+        self.group = group
+        self.colorArgb = colorArgb
+        self.toggled = false
+        self.cooldown = 0.0f
+
+class MovingGate:
+    var x: f32
+    var y: f32
+    var w: f32
+    var h: f32
+    var closedX: f32
+    var closedY: f32
+    var openX: f32
+    var openY: f32
+    var group: i32
+    var colorArgb: i32
+    var speed: f32
+    var dx: f32
+    var dy: f32
+    var horizontal: bool
+
+    init(
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        openX: f32,
+        openY: f32,
+        group: i32,
+        colorArgb: i32,
+        speed: f32,
+        horizontal: bool
+    ):
+        self.x = x
+        self.y = y
+        self.w = w
+        self.h = h
+        self.closedX = x
+        self.closedY = y
+        self.openX = openX
+        self.openY = openY
+        self.group = group
+        self.colorArgb = colorArgb
+        self.speed = speed
+        self.dx = 0.0f
+        self.dy = 0.0f
+        self.horizontal = horizontal
+
+class MovingPlatform:
+    var x: f32
+    var y: f32
+    var w: f32
+    var h: f32
+    var startX: f32
+    var startY: f32
+    var endX: f32
+    var endY: f32
+    var speed: f32
+    var pauseTime: f32
+    var pauseTimer: f32
+    var goingToEnd: bool
+    var dx: f32
+    var dy: f32
+
+    init(x: f32, y: f32, w: f32, h: f32, endX: f32, endY: f32, speed: f32, pauseTime: f32):
+        self.x = x
+        self.y = y
+        self.w = w
+        self.h = h
+        self.startX = x
+        self.startY = y
+        self.endX = endX
+        self.endY = endY
+        self.speed = speed
+        self.pauseTime = pauseTime
+        self.pauseTimer = 0.0f
+        self.goingToEnd = true
+        self.dx = 0.0f
+        self.dy = 0.0f
+
+class PushBox:
+    var x: f32
+    var y: f32
+    var w: f32
+    var h: f32
+    var vx: f32
+    var vy: f32
+    var onGround: bool
+
+    init(x: f32, y: f32):
+        self.x = x
+        self.y = y
+        self.w = 40.0f
+        self.h = 40.0f
+        self.vx = 0.0f
+        self.vy = 0.0f
+        self.onGround = false
+
+class TorchDecor:
+    var x: f32
+    var y: f32
+    var phase: f32
+
+    init(x: f32, y: f32, phase: f32):
+        self.x = x
+        self.y = y
+        self.phase = phase
+
+class PlayerEntity:
+    var elem: i32
+    var x: f32
+    var y: f32
+    var vx: f32
+    var vy: f32
+    var onGround: bool
+    var coyote: f32
+    var facing: f32
+    var alive: bool
+    var atDoor: bool
+    var walkTime: f32
+    var moveLeft: bool
+    var moveRight: bool
+    var wantJump: bool
+    var jumpHeld: bool
+
+    init(elem: i32, x: f32, y: f32):
+        self.elem = elem
+        self.x = x
+        self.y = y
+        self.vx = 0.0f
+        self.vy = 0.0f
+        self.onGround = false
+        self.coyote = 0.0f
+        self.facing = 1.0f
+        self.alive = true
+        self.atDoor = false
+        self.walkTime = 0.0f
+        self.moveLeft = false
+        self.moveRight = false
+        self.wantJump = false
+        self.jumpHeld = false
+
+    fn resetInput() -> void:
+        self.moveLeft = false
+        self.moveRight = false
+        self.wantJump = false
+        self.jumpHeld = false
+
+class Particle:
+    var x: f32
+    var y: f32
+    var vx: f32
+    var vy: f32
+    var life: f32
+    var maxLife: f32
+    var size: f32
+    var colorArgb: i32
+    var active: bool
+
+    init():
+        self.x = 0.0f
+        self.y = 0.0f
+        self.vx = 0.0f
+        self.vy = 0.0f
+        self.life = 0.0f
+        self.maxLife = 1.0f
+        self.size = 4.0f
+        self.colorArgb = (0xFFFFFFFF as i32)
+        self.active = false
+
+class GameWorld:
+    var phase: i32
+    var levelIndex: i32
+    var levelTheme: i32
+    var levelName: String
+    var elapsedTime: f32
+    var levelTime: f32
+    var totalGemsRed: i32
+    var totalGemsBlue: i32
+    var gotGemsRed: i32
+    var gotGemsBlue: i32
+    var deaths: i32
+    var shakeTimer: f32
+    var deathDelay: f32
+    var ambientTimer: f32
+    var rngSeed: i32
+    var sfxMask: i32
+
+    var fire: PlayerEntity
+    var water: PlayerEntity
+    var fireDoor: DoorTarget
+    var waterDoor: DoorTarget
+
+    var solids: ArrayList
+    var pools: ArrayList
+    var gems: ArrayList
+    var buttons: ArrayList
+    var levers: ArrayList
+    var gates: ArrayList
+    var platforms: ArrayList
+    var boxes: ArrayList
+    var torches: ArrayList
+    var particles: ArrayList
+
+    init():
+        self.phase = C.PHASE_MENU
+        self.levelIndex = 0
+        self.levelTheme = C.THEME_FOREST
+        self.levelName = "1. Лесной храм"
+        self.elapsedTime = 0.0f
+        self.levelTime = 0.0f
+        self.totalGemsRed = 0
+        self.totalGemsBlue = 0
+        self.gotGemsRed = 0
+        self.gotGemsBlue = 0
+        self.deaths = 0
+        self.shakeTimer = 0.0f
+        self.deathDelay = 0.0f
+        self.ambientTimer = 0.0f
+        self.rngSeed = 1337
+        self.sfxMask = 0
+        self.fire = PlayerEntity(C.ELEM_FIRE, 64.0f, 458.0f)
+        self.water = PlayerEntity(C.ELEM_WATER, 118.0f, 458.0f)
+        self.fireDoor = DoorTarget(700.0f, 138.0f, C.ELEM_FIRE)
+        self.waterDoor = DoorTarget(780.0f, 138.0f, C.ELEM_WATER)
+        self.solids = ArrayList()
+        self.pools = ArrayList()
+        self.gems = ArrayList()
+        self.buttons = ArrayList()
+        self.levers = ArrayList()
+        self.gates = ArrayList()
+        self.platforms = ArrayList()
+        self.boxes = ArrayList()
+        self.torches = ArrayList()
+        self.particles = ArrayList()
+        for i in 0..140:
+            self.particles.add(Particle())
+
+    fn clearLevel() -> void:
+        self.solids.clear()
+        self.pools.clear()
+        self.gems.clear()
+        self.buttons.clear()
+        self.levers.clear()
+        self.gates.clear()
+        self.platforms.clear()
+        self.boxes.clear()
+        self.torches.clear()
+        self.levelTime = 0.0f
+        self.gotGemsRed = 0
+        self.gotGemsBlue = 0
+        self.totalGemsRed = 0
+        self.totalGemsBlue = 0
+        self.shakeTimer = 0.0f
+        self.deathDelay = 0.0f
+        val parts = self.particles
+        val pn = parts.size()
+        for i in 0..pn:
+            val p = parts.get(i) as Particle
+            p.active = false
+
+    fn nextRand01() -> f32:
+        var s = self.rngSeed
+        s = (s * 1103515245) + 12345
+        self.rngSeed = s
+        val masked = (s >>> 16) & 0x7FFF
+        return (masked as f32) / 32767.0f
+
+    fn spawnParticle(x: f32, y: f32, vx: f32, vy: f32, life: f32, size: f32, colorArgb: i32) -> void:
+        val parts = self.particles
+        val pn = parts.size()
+        for i in 0..pn:
+            val p = parts.get(i) as Particle
+            if !p.active:
+                p.active = true
+                p.x = x
+                p.y = y
+                p.vx = vx
+                p.vy = vy
+                p.life = life
+                p.maxLife = life
+                p.size = size
+                p.colorArgb = colorArgb
+                return
+
+# Interactive 2-rope rigid-bar hanging physics sign for "in GrapeLang" in menu!
+# Left rope is SHORT, right rope is LONG -> natural jaunty tilt angle!
+class RopeSign:
+    var axL: f32
+    var ayL: f32
+    var axR: f32
+    var ayR: f32
+    var lenL: f32
+    var lenR: f32
+    var barLen: f32
+
+    var lx: f32
+    var ly: f32
+    var rx: f32
+    var ry: f32
+    var lvx: f32
+    var lvy: f32
+    var rvx: f32
+    var rvy: f32
+
+    var dragging: bool
+    var dragSide: i32
+    var dragTargetX: f32
+    var dragTargetY: f32
+    var time: f32
+
+    init():
+        self.axL = 500.0f
+        self.ayL = 200.0f
+        self.axR = 780.0f
+        self.ayR = 200.0f
+        self.lenL = 42.0f
+        self.lenR = 92.0f
+        self.barLen = 280.0f
+        self.lx = 500.0f
+        self.ly = 242.0f
+        self.rx = 775.0f
+        self.ry = 292.0f
+        self.lvx = 0.0f
+        self.lvy = 0.0f
+        self.rvx = 0.0f
+        self.rvy = 0.0f
+        self.dragging = false
+        self.dragSide = 0
+        self.dragTargetX = 0.0f
+        self.dragTargetY = 0.0f
+        self.time = 0.0f
+
+    fn configure(cx: f32, anchorY: f32, width: f32, scale: f32) -> void:
+        val hw = width * 0.5f
+        self.axL = cx - hw
+        self.ayL = anchorY
+        self.axR = cx + hw
+        self.ayR = anchorY
+        self.barLen = width
+        # Asymmetric ropes: LEFT short, RIGHT long -> natural jaunty tilt!
+        self.lenL = 32.0f * scale
+        self.lenR = 78.0f * scale
+        self.resetRest()
+
+    fn resetRest() -> void:
+        self.lx = self.axL
+        self.ly = self.ayL + self.lenL
+        val dy = self.lenR - self.lenL
+        val dx = (self.barLen * self.barLen - dy * dy)
+        val rxOff = dx > 0.0f ? (dx / (self.barLen + 1.0f)) : self.barLen
+        self.rx = self.axL + rxOff
+        self.ry = self.ayR + self.lenR
+        self.lvx = 0.0f
+        self.lvy = 0.0f
+        self.rvx = 0.0f
+        self.rvy = 0.0f
+        self.solveConstraints()
+
+    fn startGrab(tx: f32, ty: f32) -> bool:
+        val cx = (self.lx + self.rx) * 0.5f
+        val cy = (self.ly + self.ry) * 0.5f
+        val dx = tx - cx
+        val dy = ty - cy
+        if dx * dx + dy * dy > (self.barLen * 0.65f) * (self.barLen * 0.65f):
+            return false
+        self.dragging = true
+        self.dragTargetX = tx
+        self.dragTargetY = ty
+        val dl = (tx - self.lx) * (tx - self.lx) + (ty - self.ly) * (ty - self.ly)
+        val dr = (tx - self.rx) * (tx - self.rx) + (ty - self.ry) * (ty - self.ry)
+        if dl < dr * 0.72f:
+            self.dragSide = 0
+        elif dr < dl * 0.72f:
+            self.dragSide = 1
+        else:
+            self.dragSide = 2
+        # Playful initial impulse kick on tap!
+        self.lvx += (tx - cx) * 2.2f
+        self.lvy += 120.0f
+        self.rvx += (tx - cx) * 2.2f
+        self.rvy += 150.0f
+        return true
+
+    fn moveGrab(tx: f32, ty: f32) -> void:
+        if !self.dragging:
+            return
+        self.dragTargetX = tx
+        self.dragTargetY = ty
+
+    fn releaseGrab() -> void:
+        self.dragging = false
+
+    fn solveConstraints() -> void:
+        for iter in 0..5:
+            # Rope 1 (LEFT - SHORT)
+            val dxl = self.lx - self.axL
+            val dyl = self.ly - self.ayL
+            val distL = Engine.approxHypot(dxl, dyl)
+            if distL > 0.001f && distL > self.lenL:
+                val s = self.lenL / distL
+                self.lx = self.axL + dxl * s
+                self.ly = self.ayL + dyl * s
+
+            # Rope 2 (RIGHT - LONG)
+            val dxr = self.rx - self.axR
+            val dyr = self.ry - self.ayR
+            val distR = Engine.approxHypot(dxr, dyr)
+            if distR > 0.001f && distR > self.lenR:
+                val s = self.lenR / distR
+                self.rx = self.axR + dxr * s
+                self.ry = self.ayR + dyr * s
+
+            # Rigid sign bar distance preservation
+            val bx = self.rx - self.lx
+            val by = self.ry - self.ly
+            val bDist = Engine.approxHypot(bx, by)
+            if bDist > 0.001f:
+                val diff = (bDist - self.barLen) / bDist
+                self.lx += bx * 0.5f * diff
+                self.ly += by * 0.5f * diff
+                self.rx -= bx * 0.5f * diff
+                self.ry -= by * 0.5f * diff
+
+    fn step(rawDt: f32) -> void:
+        val dt = rawDt > 0.035f ? 0.035f : (rawDt < 0.001f ? 0.016f : rawDt)
+        self.time += dt
+        val oldLx = self.lx
+        val oldLy = self.ly
+        val oldRx = self.rx
+        val oldRy = self.ry
+
+        # Gravity + gentle breeze sway on right long end
+        val grav = 1080.0f
+        val breeze = Engine.dirX(((self.time * 2.0f) as i32) & 7, 8) * 32.0f
+        self.lvy += grav * dt
+        self.rvy += grav * dt
+        self.rvx += breeze * dt
+
+        if self.dragging:
+            val pull = 28.0f
+            if self.dragSide == 0:
+                self.lvx += (self.dragTargetX - self.lx) * pull
+                self.lvy += (self.dragTargetY - self.ly) * pull
+            elif self.dragSide == 1:
+                self.rvx += (self.dragTargetX - self.rx) * pull
+                self.rvy += (self.dragTargetY - self.ry) * pull
+            else:
+                val cx = (self.lx + self.rx) * 0.5f
+                val cy = (self.ly + self.ry) * 0.5f
+                val ox = (self.dragTargetX - cx) * pull
+                val oy = (self.dragTargetY - cy) * pull
+                self.lvx += ox
+                self.lvy += oy
+                self.rvx += ox
+                self.rvy += oy
+
+        # Natural air damping
+        self.lvx *= 0.965f
+        self.lvy *= 0.965f
+        self.rvx *= 0.965f
+        self.rvy *= 0.965f
+
+        self.lx += self.lvx * dt
+        self.ly += self.lvy * dt
+        self.rx += self.rvx * dt
+        self.ry += self.rvy * dt
+
+        self.solveConstraints()
+
+        # Project constrained velocity correction (creates authentic taut pendulum swing!)
+        self.lvx = (self.lvx * 0.55f) + (((self.lx - oldLx) / dt) * 0.45f)
+        self.lvy = (self.lvy * 0.55f) + (((self.ly - oldLy) / dt) * 0.45f)
+        self.rvx = (self.rvx * 0.55f) + (((self.rx - oldRx) / dt) * 0.45f)
+        self.rvy = (self.rvy * 0.55f) + (((self.ry - oldRy) / dt) * 0.45f)
+
+    fn centerX() -> f32:
+        return (self.lx + self.rx) * 0.5f
+
+    fn centerY() -> f32:
+        return (self.ly + self.ry) * 0.5f
