@@ -1,0 +1,2117 @@
+# Fire & Water (8-bit) — 100% GrapeLang (.manda) -> Native Windows x86-64 / x86-32 GUI .exe!
+# ZERO images, ZERO external assets, ZERO CRT, ZERO linker!
+# Virtual 8-bit framebuffer: 480x270 scaled 2x -> 960x540 crisp pixel window.
+
+val FB_W: i64 = 480
+val FB_H: i64 = 270
+val WALL_W: i64 = 18
+val CEIL_H: i64 = 16
+val FLOOR_Y: i64 = 250
+val SLAB_H: i64 = 11
+
+val PW: i64 = 14
+val PH: i64 = 21
+val GRAVITY: i64 = 610
+val JUMP_VY: i64 = -265
+val MOVE_VX: i64 = 145
+val MAX_FALL: i64 = 370
+
+val ELEM_FIRE: i64 = 1
+val ELEM_WATER: i64 = 2
+val POOL_FIRE: i64 = 1
+val POOL_WATER: i64 = 2
+val POOL_ACID: i64 = 3
+
+val THEME_FOREST: i64 = 0
+val THEME_MAGMA: i64 = 1
+val THEME_CRYSTAL: i64 = 2
+
+val PHASE_MENU: i64 = 0
+val PHASE_PLAY: i64 = 1
+val PHASE_DEAD: i64 = 2
+val PHASE_CLEAR: i64 = 3
+val PHASE_WIN: i64 = 4
+
+val MAX_LEVELS: i64 = 10
+
+# Colors (0x00RRGGBB)
+val COL_WHITE: i64 = 0xFFFFFF
+val COL_GOLD: i64 = 0xE6C88A
+val COL_FIRE_OUT: i64 = 0x3A0D08
+val COL_FIRE_DK: i64 = 0xB71C1C
+val COL_FIRE: i64 = 0xFF5722
+val COL_FIRE_LT: i64 = 0xFFA726
+val COL_FIRE_HI: i64 = 0xFFEB3B
+val COL_WATER_OUT: i64 = 0x0A2438
+val COL_WATER_DK: i64 = 0x0277BD
+val COL_WATER: i64 = 0x29B6F6
+val COL_WATER_LT: i64 = 0x81D4FA
+val COL_WATER_HI: i64 = 0xE1F5FE
+val COL_ACID_DK: i64 = 0x0C3B14
+val COL_ACID: i64 = 0x2E9E24
+val COL_ACID_HI: i64 = 0x76FF03
+val COL_ACID_CR: i64 = 0xD8FF82
+val COL_GREEN: i64 = 0x43A047
+val COL_GREEN_LT: i64 = 0x69F0AE
+
+# Virtual keys
+val VK_A: i64 = 0x41
+val VK_D: i64 = 0x44
+val VK_W: i64 = 0x57
+val VK_R: i64 = 0x52
+val VK_LEFT: i64 = 0x25
+val VK_UP: i64 = 0x26
+val VK_RIGHT: i64 = 0x27
+val VK_ENTER: i64 = 0x0D
+val VK_SPACE: i64 = 0x20
+val VK_ESC: i64 = 0x1B
+val VK_M: i64 = 0x4D
+val VK_0: i64 = 0x30
+
+# Audio SFX IDs (built-in zero-CRT WINMM synthesizer)
+val SFX_JUMP: i64 = 0
+val SFX_GEM_FIRE: i64 = 1
+val SFX_GEM_WATER: i64 = 2
+val SFX_BUTTON: i64 = 3
+val SFX_LEVER: i64 = 4
+val SFX_DEATH: i64 = 5
+val SFX_CLEAR: i64 = 6
+val SFX_VICTORY: i64 = 7
+val SFX_HOVER: i64 = 8
+val SFX_CLICK: i64 = 9
+val SFX_STEP: i64 = 10
+val SFX_SPLASH: i64 = 11
+val SFX_LAND: i64 = 12
+val VK_1: i64 = 0x31
+val VK_2: i64 = 0x32
+val VK_3: i64 = 0x33
+val VK_4: i64 = 0x34
+val VK_5: i64 = 0x35
+val VK_6: i64 = 0x36
+val VK_7: i64 = 0x37
+val VK_8: i64 = 0x38
+val VK_9: i64 = 0x39
+
+# Flat entity buffers (allocated in main)
+# solids: (x, y, w, h, oneWay) stride 5
+var solids: i64 = 0
+var nSolids: i64 = 0
+# pools: (x, y, w, h, kind) stride 5
+var pools: i64 = 0
+var nPools: i64 = 0
+# gems: (cx, cy, kind, collected) stride 4
+var gems: i64 = 0
+var nGems: i64 = 0
+# buttons: (x, y, w, h, group, col, pressed) stride 7
+var buttons: i64 = 0
+var nButtons: i64 = 0
+# levers: (x, y, w, h, group, col, toggled, cooldownMs) stride 8
+var levers: i64 = 0
+var nLevers: i64 = 0
+# gates: (x*1000, y*1000, w, h, cX*1000, cY*1000, oX*1000, oY*1000, group, col, speed) stride 11
+var gates: i64 = 0
+var nGates: i64 = 0
+# platforms: (x*1000, y*1000, w, h, sX*1000, sY*1000, eX*1000, eY*1000, speed, pauseMs, timerMs, toEnd, dx*1000, dy*1000) stride 14
+var plats: i64 = 0
+var nPlats: i64 = 0
+# boxes: (x*1000, y*1000, vx*1000, vy*1000, onGround) stride 5
+var boxes: i64 = 0
+var nBoxes: i64 = 0
+# torches: (x, y, phase) stride 3
+var torches: i64 = 0
+var nTorches: i64 = 0
+# particles: (x*1000, y*1000, vx*1000, vy*1000, lifeMs, col, active) stride 7
+var parts: i64 = 0
+var MAX_PARTS: i64 = 64
+
+# Game state
+var phase: i64 = 0
+var levelIdx: i64 = 0
+var theme: i64 = 0
+var frameNo: i64 = 0
+var deaths: i64 = 0
+var gotRed: i64 = 0
+var totRed: i64 = 0
+var gotBlue: i64 = 0
+var totBlue: i64 = 0
+var shakeMs: i64 = 0
+var deadTimerMs: i64 = 0
+var rngSeed: i64 = 1337
+var enterLatch: i64 = 0
+var escLatch: i64 = 0
+var rLatch: i64 = 0
+var mLatch: i64 = 0
+var mouseLatch: i64 = 0
+var lvlLatch: i64 = 0
+var hoverId: i64 = -1
+var lastHoverId: i64 = -1
+var sfxLockMs: i64 = 0
+var stepCdMs: i64 = 0
+var splashCdMs: i64 = 0
+var bgmOn: i64 = 1
+
+# Players (fixed-point x1000)
+var fx: i64 = 0
+var fy: i64 = 0
+var fvx: i64 = 0
+var fvy: i64 = 0
+var fOnGround: i64 = 0
+var fCoyote: i64 = 0
+var fFacing: i64 = 1
+var fAlive: i64 = 1
+var fAtDoor: i64 = 0
+var fInPool: i64 = 0
+var fJumpLatch: i64 = 0
+
+var wx: i64 = 0
+var wy: i64 = 0
+var wvx: i64 = 0
+var wvy: i64 = 0
+var wOnGround: i64 = 0
+var wCoyote: i64 = 0
+var wFacing: i64 = 1
+var wAlive: i64 = 1
+var wAtDoor: i64 = 0
+var wInPool: i64 = 0
+var wJumpLatch: i64 = 0
+
+# Doors (pixel coords, top-left, 23x31)
+var fDoorX: i64 = 344
+var fDoorY: i64 = 69
+var wDoorX: i64 = 396
+var wDoorY: i64 = 69
+
+# Shake offset for rendering
+var shakeX: i64 = 0
+var shakeY: i64 = 0
+
+# ---- Audio Priority Helper ----
+fn playSfx(id: i64, prio: i64, lockMs: i64) -> void:
+    if prio == 0 && sfxLockMs > 0:
+        return
+    sfx_play(id)
+    if lockMs > sfxLockMs:
+        sfxLockMs = lockMs
+
+# ---- Helpers ----
+fn rnd() -> i64:
+    rngSeed = (rngSeed * 1103515245 + 12345) & 0x7FFFFFFF
+    return (rngSeed >> 16) & 0x7FFF
+
+fn overlaps(ax: i64, ay: i64, aw: i64, ah: i64, bx: i64, by: i64, bw: i64, bh: i64) -> bool:
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by
+
+fn moveToward(cur: i64, target: i64, maxD: i64) -> i64:
+    val d = target - cur
+    if d > maxD:
+        return cur + maxD
+    if d < -maxD:
+        return cur - maxD
+    return target
+
+fn spawnPart(px: i64, py: i64, vx: i64, vy: i64, life: i64, col: i64) -> void:
+    var i = 0
+    while i < MAX_PARTS:
+        val b = i * 7
+        if mem_get(parts, b + 6) == 0:
+            mem_set(parts, b, px)
+            mem_set(parts, b + 1, py)
+            mem_set(parts, b + 2, vx)
+            mem_set(parts, b + 3, vy)
+            mem_set(parts, b + 4, life)
+            mem_set(parts, b + 5, col)
+            mem_set(parts, b + 6, 1)
+            return
+        i += 1
+
+fn burst(px: i64, py: i64, count: i64, colA: i64, colB: i64, spd: i64) -> void:
+    var i = 0
+    while i < count:
+        val vx = ((rnd() % (spd * 2 + 1)) - spd) * 1000
+        val vy = ((rnd() % (spd + 40)) - spd - 20) * 1000
+        val life = 220 + (rnd() % 280)
+        val col = (i & 1) == 0 ? colA : colB
+        spawnPart(px, py, vx, vy, life, col)
+        i += 1
+
+# ---- Level builders (1/2 scale, exact jump math: apex=56px, step=35..40px, one-way slabs!) ----
+fn addSolid(x: i64, y: i64, w: i64, h: i64) -> void:
+    val b = nSolids * 5
+    mem_set(solids, b, x)
+    mem_set(solids, b + 1, y)
+    mem_set(solids, b + 2, w)
+    mem_set(solids, b + 3, h)
+    mem_set(solids, b + 4, 0)
+    nSolids += 1
+
+fn addSlab(x: i64, y: i64, w: i64) -> void:
+    val b = nSolids * 5
+    mem_set(solids, b, x)
+    mem_set(solids, b + 1, y)
+    mem_set(solids, b + 2, w)
+    mem_set(solids, b + 3, SLAB_H)
+    mem_set(solids, b + 4, 1)
+    nSolids += 1
+
+fn addPool(x: i64, w: i64, floorY: i64, kind: i64) -> void:
+    val b = nPools * 5
+    mem_set(pools, b, x)
+    mem_set(pools, b + 1, floorY - 1)
+    mem_set(pools, b + 2, w)
+    mem_set(pools, b + 3, SLAB_H + 1)
+    mem_set(pools, b + 4, kind)
+    nPools += 1
+
+fn addGem(cx: i64, cy: i64, kind: i64) -> void:
+    val b = nGems * 4
+    mem_set(gems, b, cx)
+    mem_set(gems, b + 1, cy)
+    mem_set(gems, b + 2, kind)
+    mem_set(gems, b + 3, 0)
+    nGems += 1
+    if kind == ELEM_FIRE:
+        totRed += 1
+    else:
+        totBlue += 1
+
+fn addButton(x: i64, y: i64, grp: i64, col: i64) -> void:
+    val b = nButtons * 7
+    mem_set(buttons, b, x)
+    mem_set(buttons, b + 1, y)
+    mem_set(buttons, b + 2, 20)
+    mem_set(buttons, b + 3, 5)
+    mem_set(buttons, b + 4, grp)
+    mem_set(buttons, b + 5, col)
+    mem_set(buttons, b + 6, 0)
+    nButtons += 1
+
+fn addLever(x: i64, y: i64, grp: i64, col: i64) -> void:
+    val b = nLevers * 8
+    mem_set(levers, b, x)
+    mem_set(levers, b + 1, y)
+    mem_set(levers, b + 2, 14)
+    mem_set(levers, b + 3, 17)
+    mem_set(levers, b + 4, grp)
+    mem_set(levers, b + 5, col)
+    mem_set(levers, b + 6, 0)
+    mem_set(levers, b + 7, 0)
+    nLevers += 1
+
+fn addGate(x: i64, y: i64, w: i64, h: i64, ox: i64, oy: i64, grp: i64, col: i64, speed: i64) -> void:
+    val b = nGates * 11
+    mem_set(gates, b, x * 1000)
+    mem_set(gates, b + 1, y * 1000)
+    mem_set(gates, b + 2, w)
+    mem_set(gates, b + 3, h)
+    mem_set(gates, b + 4, x * 1000)
+    mem_set(gates, b + 5, y * 1000)
+    mem_set(gates, b + 6, ox * 1000)
+    mem_set(gates, b + 7, oy * 1000)
+    mem_set(gates, b + 8, grp)
+    mem_set(gates, b + 9, col)
+    mem_set(gates, b + 10, speed)
+    nGates += 1
+
+fn addPlat(x: i64, y: i64, w: i64, ex: i64, ey: i64, speed: i64, pauseMs: i64) -> void:
+    val b = nPlats * 14
+    mem_set(plats, b, x * 1000)
+    mem_set(plats, b + 1, y * 1000)
+    mem_set(plats, b + 2, w)
+    mem_set(plats, b + 3, 8)
+    mem_set(plats, b + 4, x * 1000)
+    mem_set(plats, b + 5, y * 1000)
+    mem_set(plats, b + 6, ex * 1000)
+    mem_set(plats, b + 7, ey * 1000)
+    mem_set(plats, b + 8, speed)
+    mem_set(plats, b + 9, pauseMs)
+    mem_set(plats, b + 10, 0)
+    mem_set(plats, b + 11, 1)
+    mem_set(plats, b + 12, 0)
+    mem_set(plats, b + 13, 0)
+    nPlats += 1
+
+fn addBox(x: i64, y: i64) -> void:
+    val b = nBoxes * 5
+    mem_set(boxes, b, x * 1000)
+    mem_set(boxes, b + 1, y * 1000)
+    mem_set(boxes, b + 2, 0)
+    mem_set(boxes, b + 3, 0)
+    mem_set(boxes, b + 4, 0)
+    nBoxes += 1
+
+fn addTorch(x: i64, y: i64, ph: i64) -> void:
+    val b = nTorches * 3
+    mem_set(torches, b, x)
+    mem_set(torches, b + 1, y)
+    mem_set(torches, b + 2, ph)
+    nTorches += 1
+
+fn spawnPlayers(pxF: i64, pyF: i64, pxW: i64, pyW: i64) -> void:
+    fx = pxF * 1000
+    fy = (pyF - PH) * 1000
+    fvx = 0
+    fvy = 0
+    fOnGround = 0
+    fCoyote = 0
+    fFacing = 1
+    fAlive = 1
+    fAtDoor = 0
+    fInPool = 0
+    wx = pxW * 1000
+    wy = (pyW - PH) * 1000
+    wvx = 0
+    wvy = 0
+    wOnGround = 0
+    wCoyote = 0
+    wFacing = 1
+    wAlive = 1
+    wAtDoor = 0
+    wInPool = 0
+
+fn loadLevel(idx: i64) -> void:
+    var c = idx
+    if c < 0:
+        c = 0
+    if c >= MAX_LEVELS:
+        c = MAX_LEVELS - 1
+    levelIdx = c
+    nSolids = 0
+    nPools = 0
+    nGems = 0
+    nButtons = 0
+    nLevers = 0
+    nGates = 0
+    nPlats = 0
+    nBoxes = 0
+    nTorches = 0
+    gotRed = 0
+    totRed = 0
+    gotBlue = 0
+    totBlue = 0
+    shakeMs = 0
+    deadTimerMs = 0
+    var pi = 0
+    while pi < MAX_PARTS:
+        mem_set(parts, pi * 7 + 6, 0)
+        pi += 1
+
+    # Borders
+    addSolid(0, 0, FB_W, CEIL_H)
+    addSolid(0, FLOOR_Y, FB_W, FB_H - FLOOR_Y)
+    addSolid(0, CEIL_H, WALL_W, FLOOR_Y - CEIL_H)
+    addSolid(FB_W - WALL_W, CEIL_H, WALL_W, FLOOR_Y - CEIL_H)
+
+    if c == 0:
+        # 1. Forest Temple
+        theme = THEME_FOREST
+        spawnPlayers(32, FLOOR_Y, 61, FLOOR_Y)
+        addTorch(55, 215, 0)
+        addTorch(240, 215, 1)
+        addTorch(422, 145, 2)
+        addTorch(155, 62, 3)
+        addTorch(370, 62, 1)
+        addPool(125, 48, FLOOR_Y, POOL_FIRE)
+        addPool(260, 48, FLOOR_Y, POOL_WATER)
+        addGem(149, 222, ELEM_FIRE)
+        addGem(284, 222, ELEM_WATER)
+        addSlab(412, 213, 50)
+        addSlab(18, 176, 344)
+        addPlat(364, 176, 38, 411, 176, 36, 350)
+        addPool(168, 48, 176, POOL_ACID)
+        addGem(105, 152, ELEM_FIRE)
+        addGem(275, 152, ELEM_WATER)
+        addSlab(18, 138, 46)
+        addSlab(78, 100, 384)
+        addBox(130, 80)
+        addButton(200, 95, 0, 0xB55EFF)
+        addGate(280, 16, 11, 84, 280, -60, 0, 0xB55EFF, 105)
+        addGem(168, 73, ELEM_FIRE)
+        addGem(248, 73, ELEM_WATER)
+        fDoorX = 344
+        fDoorY = 69
+        wDoorX = 396
+        wDoorY = 69
+    elif c == 1:
+        # 2. Elemental Bridge
+        theme = THEME_FOREST
+        spawnPlayers(32, FLOOR_Y, 61, FLOOR_Y)
+        addTorch(55, 215, 0)
+        addTorch(240, 215, 2)
+        addTorch(422, 215, 1)
+        addTorch(130, 140, 3)
+        addTorch(350, 140, 0)
+        addPool(115, 48, FLOOR_Y, POOL_ACID)
+        addPool(220, 48, FLOOR_Y, POOL_FIRE)
+        addPool(314, 46, FLOOR_Y, POOL_WATER)
+        addGem(139, 211, ELEM_FIRE)
+        addGem(337, 224, ELEM_WATER)
+        addLever(413, FLOOR_Y - 17, 0, 0xFFB74D)
+        addSlab(409, 213, 53)
+        addSlab(18, 176, 157)
+        addSlab(305, 176, 95)
+        addGate(110, 187, 65, 7, 175, 176, 0, 0xFFB74D, 115)
+        addGate(305, 187, 65, 7, 240, 176, 0, 0xFFB74D, 115)
+        addPool(76, 44, 176, POOL_WATER)
+        addPool(334, 44, 176, POOL_FIRE)
+        addGem(98, 152, ELEM_WATER)
+        addGem(356, 152, ELEM_FIRE)
+        addSlab(18, 138, 46)
+        addSlab(76, 100, 328)
+        addPool(215, 48, 100, POOL_ACID)
+        addGem(239, 69, ELEM_FIRE)
+        addGem(314, 76, ELEM_WATER)
+        addSlab(18, 80, 57)
+        addSlab(405, 80, 57)
+        addBox(108, 80)
+        addButton(158, 95, 1, 0x4DD0E1)
+        addGate(388, 16, 11, 84, 388, -60, 1, 0x4DD0E1, 105)
+        fDoorX = 33
+        fDoorY = 49
+        wDoorX = 424
+        wDoorY = 49
+    elif c == 2:
+        # 3. Forgotten Grotto
+        theme = THEME_CRYSTAL
+        spawnPlayers(32, FLOOR_Y, 434, FLOOR_Y)
+        addTorch(75, 215, 0)
+        addTorch(405, 215, 2)
+        addTorch(240, 140, 1)
+        addTorch(240, 62, 3)
+        addPool(110, 49, FLOOR_Y, POOL_FIRE)
+        addPool(321, 49, FLOOR_Y, POOL_WATER)
+        addSolid(206, 228, 68, 22)
+        addGem(135, 224, ELEM_FIRE)
+        addGem(345, 224, ELEM_WATER)
+        addLever(233, 228 - 17, 0, 0x4DD0E1)
+        addSlab(18, 213, 42)
+        addSlab(420, 213, 42)
+        addSlab(70, 176, 340)
+        addPool(143, 46, 176, POOL_WATER)
+        addPool(291, 46, 176, POOL_FIRE)
+        addGem(166, 152, ELEM_WATER)
+        addGem(315, 152, ELEM_FIRE)
+        addGate(93, 100, 10, 76, 93, 30, 0, 0x4DD0E1, 105)
+        addGate(377, 100, 10, 76, 377, 30, 0, 0x4DD0E1, 105)
+        addSlab(18, 138, 44)
+        addSlab(418, 138, 44)
+        addSlab(74, 100, 332)
+        addPool(215, 48, 100, POOL_ACID)
+        addGem(112, 75, ELEM_FIRE)
+        addGem(368, 75, ELEM_WATER)
+        fDoorX = 169
+        fDoorY = 69
+        wDoorX = 280
+        wDoorY = 69
+    elif c == 3:
+        # 4. Magma Forge
+        theme = THEME_MAGMA
+        spawnPlayers(32, FLOOR_Y, 59, FLOOR_Y)
+        addTorch(60, 215, 1)
+        addTorch(240, 215, 3)
+        addTorch(420, 215, 0)
+        addTorch(160, 140, 2)
+        addTorch(330, 140, 1)
+        addPool(105, 49, FLOOR_Y, POOL_FIRE)
+        addSolid(172, 233, 56, 17)
+        addPool(246, 49, FLOOR_Y, POOL_FIRE)
+        addPool(334, 46, FLOOR_Y, POOL_ACID)
+        addGem(130, 222, ELEM_FIRE)
+        addGem(200, 210, ELEM_WATER)
+        addGem(270, 222, ELEM_FIRE)
+        addSlab(411, 213, 51)
+        addSlab(18, 176, 377)
+        addPool(120, 48, 176, POOL_WATER)
+        addPool(260, 48, 176, POOL_ACID)
+        addGem(144, 150, ELEM_WATER)
+        addBox(335, 156)
+        addButton(210, 171, 0, 0xFF9800)
+        addGate(93, 100, 11, 76, 93, 31, 0, 0xFF9800, 103)
+        addSlab(18, 138, 45)
+        addSlab(76, 100, 386)
+        addPool(190, 48, 100, POOL_FIRE)
+        addGem(214, 71, ELEM_FIRE)
+        addGem(300, 74, ELEM_WATER)
+        fDoorX = 355
+        fDoorY = 69
+        wDoorX = 405
+        wDoorY = 69
+    elif c == 4:
+        # 5. Acid Maze
+        theme = THEME_MAGMA
+        spawnPlayers(32, FLOOR_Y, 60, FLOOR_Y)
+        addTorch(70, 215, 0)
+        addTorch(240, 215, 2)
+        addTorch(410, 215, 1)
+        addTorch(240, 62, 3)
+        addPool(105, 46, FLOOR_Y, POOL_ACID)
+        addPool(210, 46, FLOOR_Y, POOL_ACID)
+        addPool(315, 46, FLOOR_Y, POOL_ACID)
+        addGem(128, 219, ELEM_FIRE)
+        addGem(233, 219, ELEM_WATER)
+        addGem(338, 219, ELEM_FIRE)
+        addLever(383, FLOOR_Y - 17, 0, 0x76FF03)
+        addSlab(413, 210, 49)
+        addSlab(18, 170, 157)
+        addSlab(295, 170, 100)
+        addGate(110, 181, 60, 7, 175, 170, 0, 0x76FF03, 115)
+        addGate(295, 181, 60, 7, 235, 170, 0, 0x76FF03, 115)
+        addPool(80, 46, 170, POOL_FIRE)
+        addPool(325, 46, 170, POOL_WATER)
+        addGem(348, 144, ELEM_WATER)
+        addSlab(18, 135, 45)
+        addSlab(76, 100, 386)
+        addBox(122, 80)
+        addButton(195, 95, 1, 0xB55EFF)
+        addGate(255, 16, 11, 84, 255, -60, 1, 0xB55EFF, 105)
+        addPool(290, 46, 100, POOL_ACID)
+        addGem(158, 74, ELEM_FIRE)
+        addGem(313, 70, ELEM_WATER)
+        fDoorX = 366
+        fDoorY = 69
+        wDoorX = 414
+        wDoorY = 69
+    elif c == 5:
+        # 6. Mirror of Water
+        theme = THEME_CRYSTAL
+        spawnPlayers(34, FLOOR_Y, 432, FLOOR_Y)
+        addTorch(60, 215, 0)
+        addTorch(240, 215, 1)
+        addTorch(420, 215, 2)
+        addTorch(155, 62, 3)
+        addTorch(325, 62, 0)
+        addPool(100, 48, FLOOR_Y, POOL_WATER)
+        addPool(216, 48, FLOOR_Y, POOL_ACID)
+        addPool(332, 48, FLOOR_Y, POOL_FIRE)
+        addGem(124, 222, ELEM_WATER)
+        addGem(356, 222, ELEM_FIRE)
+        addSlab(18, 213, 44)
+        addSlab(418, 213, 44)
+        addSlab(73, 176, 334)
+        addPool(140, 46, 176, POOL_ACID)
+        addPool(294, 46, 176, POOL_ACID)
+        addGem(163, 148, ELEM_FIRE)
+        addGem(317, 148, ELEM_WATER)
+        addLever(233, 176 - 17, 0, 0x4DD0E1)
+        addSlab(18, 138, 45)
+        addSlab(417, 138, 45)
+        addSlab(74, 100, 332)
+        addGate(165, 16, 10, 84, 165, -60, 0, 0x4DD0E1, 105)
+        addGate(305, 16, 10, 84, 305, -60, 0, 0x4DD0E1, 105)
+        addGem(116, 74, ELEM_FIRE)
+        addGem(364, 74, ELEM_WATER)
+        fDoorX = 204
+        fDoorY = 69
+        wDoorX = 253
+        wDoorY = 69
+    elif c == 6:
+        # 7. Heart of the Temple
+        theme = THEME_MAGMA
+        spawnPlayers(32, FLOOR_Y, 434, FLOOR_Y)
+        addTorch(55, 215, 0)
+        addTorch(180, 215, 1)
+        addTorch(300, 215, 2)
+        addTorch(425, 215, 3)
+        addTorch(240, 139, 1)
+        addTorch(240, 61, 2)
+        addPool(99, 48, FLOOR_Y, POOL_FIRE)
+        addPool(216, 48, FLOOR_Y, POOL_ACID)
+        addPool(333, 48, FLOOR_Y, POOL_WATER)
+        addGem(123, 222, ELEM_FIRE)
+        addGem(357, 222, ELEM_WATER)
+        addLever(179, FLOOR_Y - 17, 0, 0xFFB74D)
+        addSlab(18, 213, 44)
+        addSlab(418, 213, 44)
+        addSlab(73, 176, 112)
+        addSlab(295, 176, 112)
+        addGate(130, 187, 55, 7, 185, 176, 0, 0xFFB74D, 118)
+        addGate(295, 187, 55, 7, 240, 176, 0, 0xFFB74D, 118)
+        addPool(105, 45, 176, POOL_WATER)
+        addPool(330, 45, 176, POOL_FIRE)
+        addGem(128, 149, ELEM_WATER)
+        addGem(352, 149, ELEM_FIRE)
+        addSlab(18, 138, 45)
+        addSlab(417, 138, 45)
+        addSlab(74, 100, 332)
+        addBox(106, 80)
+        addButton(162, 95, 1, 0xB55EFF)
+        addGate(230, 16, 11, 84, 230, -60, 1, 0xB55EFF, 108)
+        addGem(198, 73, ELEM_FIRE)
+        addGem(289, 57, ELEM_WATER)
+        addPool(340, 46, 100, POOL_ACID)
+        fDoorX = 258
+        fDoorY = 69
+        wDoorX = 298
+        wDoorY = 69
+    elif c == 7:
+        # 8. Moving Tracks (Forest) — horizontal shuttle + twin vertical lifts!
+        theme = THEME_FOREST
+        spawnPlayers(32, FLOOR_Y, 60, FLOOR_Y)
+        addTorch(60, 215, 0)
+        addTorch(240, 215, 2)
+        addTorch(420, 215, 1)
+        addTorch(240, 62, 3)
+        addPool(110, 47, FLOOR_Y, POOL_ACID)
+        addPool(215, 47, FLOOR_Y, POOL_FIRE)
+        addPool(320, 47, FLOOR_Y, POOL_WATER)
+        addGem(134, 222, ELEM_FIRE)
+        addGem(344, 222, ELEM_WATER)
+        addPlat(408, 237, 46, 408, 176, 45, 400)
+        addSlab(18, 176, 140)
+        addSlab(322, 176, 80)
+        addPlat(163, 176, 48, 269, 176, 54, 250)
+        addPool(80, 44, 176, POOL_WATER)
+        addGem(102, 149, ELEM_WATER)
+        addGem(238, 145, ELEM_FIRE)
+        addPlat(23, 163, 39, 23, 100, 46, 350)
+        addSlab(74, 100, 388)
+        addPool(205, 47, 100, POOL_ACID)
+        addGem(150, 74, ELEM_FIRE)
+        addGem(310, 74, ELEM_WATER)
+        fDoorX = 360
+        fDoorY = 69
+        wDoorX = 409
+        wDoorY = 69
+    elif c == 8:
+        # 9. Crystal Lift — twin vertical elevators + center shuttle + lever gates!
+        theme = THEME_CRYSTAL
+        spawnPlayers(32, FLOOR_Y, 434, FLOOR_Y)
+        addTorch(70, 215, 0)
+        addTorch(240, 215, 1)
+        addTorch(410, 215, 2)
+        addTorch(240, 62, 3)
+        addPool(105, 48, FLOOR_Y, POOL_WATER)
+        addPool(216, 48, FLOOR_Y, POOL_ACID)
+        addPool(327, 48, FLOOR_Y, POOL_FIRE)
+        addGem(129, 222, ELEM_WATER)
+        addGem(351, 222, ELEM_FIRE)
+        addLever(179, FLOOR_Y - 17, 0, 0x4DD0E1)
+        addPlat(23, 237, 39, 23, 176, 48, 350)
+        addPlat(418, 176, 39, 418, 237, 48, 350)
+        addSlab(75, 176, 115)
+        addSlab(290, 176, 115)
+        addPlat(193, 176, 44, 243, 176, 48, 250)
+        addPool(120, 44, 176, POOL_FIRE)
+        addPool(311, 44, 176, POOL_WATER)
+        addGem(142, 149, ELEM_FIRE)
+        addGem(333, 149, ELEM_WATER)
+        addGate(88, 100, 10, 76, 88, 30, 0, 0x4DD0E1, 108)
+        addGate(382, 100, 10, 76, 382, 30, 0, 0x4DD0E1, 108)
+        addSlab(18, 138, 45)
+        addSlab(417, 138, 45)
+        addSlab(74, 100, 332)
+        addPool(216, 47, 100, POOL_ACID)
+        addGem(116, 74, ELEM_FIRE)
+        addGem(364, 74, ELEM_WATER)
+        fDoorX = 154
+        fDoorY = 69
+        wDoorX = 303
+        wDoorY = 69
+    else:
+        # 10. Trial of Elements (Grand Finale)
+        theme = THEME_MAGMA
+        spawnPlayers(32, FLOOR_Y, 434, FLOOR_Y)
+        addTorch(55, 215, 0)
+        addTorch(180, 215, 1)
+        addTorch(300, 215, 2)
+        addTorch(425, 215, 3)
+        addTorch(240, 139, 1)
+        addTorch(240, 61, 2)
+        addPool(100, 47, FLOOR_Y, POOL_FIRE)
+        addPool(216, 47, FLOOR_Y, POOL_ACID)
+        addPool(333, 47, FLOOR_Y, POOL_WATER)
+        addGem(124, 222, ELEM_FIRE)
+        addGem(356, 222, ELEM_WATER)
+        addLever(179, FLOOR_Y - 17, 0, 0xFFB74D)
+        addSlab(18, 213, 44)
+        addSlab(418, 213, 44)
+        addSlab(73, 176, 112)
+        addSlab(295, 176, 112)
+        addGate(130, 187, 55, 7, 185, 176, 0, 0xFFB74D, 118)
+        addGate(295, 187, 55, 7, 240, 176, 0, 0xFFB74D, 118)
+        addPool(105, 45, 176, POOL_WATER)
+        addPool(330, 45, 176, POOL_FIRE)
+        addGem(128, 149, ELEM_WATER)
+        addGem(352, 149, ELEM_FIRE)
+        addPlat(23, 163, 39, 23, 100, 48, 300)
+        addPlat(418, 100, 39, 418, 163, 48, 300)
+        addSlab(74, 100, 332)
+        addBox(106, 80)
+        addButton(162, 95, 1, 0xB55EFF)
+        addGate(230, 16, 11, 84, 230, -60, 1, 0xB55EFF, 110)
+        addPool(340, 46, 100, POOL_ACID)
+        addGem(198, 73, ELEM_FIRE)
+        addGem(289, 57, ELEM_WATER)
+        addGem(363, 70, ELEM_FIRE)
+        fDoorX = 258
+        fDoorY = 69
+        wDoorX = 298
+        wDoorY = 69
+
+# ---- Physics ----
+fn isGroupActive(grp: i64) -> bool:
+    var i = 0
+    while i < nButtons:
+        val b = i * 7
+        if mem_get(buttons, b + 4) == grp && mem_get(buttons, b + 6) != 0:
+            return true
+        i += 1
+    var j = 0
+    while j < nLevers:
+        val b = j * 8
+        if mem_get(levers, b + 4) == grp && mem_get(levers, b + 6) != 0:
+            return true
+        j += 1
+    return false
+
+fn resolveSolidX(xPx: i64, yPx: i64, wPx: i64, hPx: i64, vx: i64) -> i64:
+    var nx = xPx
+    val hy = yPx + 2
+    val hh = hPx - 4
+    var i = 0
+    while i < nSolids:
+        val b = i * 5
+        if mem_get(solids, b + 4) == 0:
+            val sx = mem_get(solids, b)
+            val sy = mem_get(solids, b + 1)
+            val sw = mem_get(solids, b + 2)
+            val sh = mem_get(solids, b + 3)
+            if overlaps(nx, hy, wPx, hh, sx, sy, sw, sh):
+                if vx > 0:
+                    nx = sx - wPx
+                elif vx < 0:
+                    nx = sx + sw
+        i += 1
+    var g = 0
+    while g < nGates:
+        val b = g * 11
+        val gx = mem_get(gates, b) / 1000
+        val gy = mem_get(gates, b + 1) / 1000
+        val gw = mem_get(gates, b + 2)
+        val gh = mem_get(gates, b + 3)
+        if gh > 12 && overlaps(nx, hy, wPx, hh, gx, gy, gw, gh):
+            if vx > 0:
+                nx = gx - wPx
+            elif vx < 0:
+                nx = gx + gw
+        g += 1
+    if nx < WALL_W:
+        nx = WALL_W
+    if nx > FB_W - WALL_W - wPx:
+        nx = FB_W - WALL_W - wPx
+    return nx
+
+fn updateButtonsAndLevers(dtMs: i64) -> void:
+    val fpx = fx / 1000
+    val fpy = fy / 1000
+    val wpx = wx / 1000
+    val wpy = wy / 1000
+    var i = 0
+    while i < nButtons:
+        val b = i * 7
+        val bx = mem_get(buttons, b) - 1
+        val by = mem_get(buttons, b + 1) - 3
+        val bw = mem_get(buttons, b + 2) + 2
+        val bh = mem_get(buttons, b + 3) + 5
+        var down = 0
+        val prev_down = mem_get(buttons, b + 6)
+        if fAlive != 0 && overlaps(fpx, fpy, PW, PH, bx, by, bw, bh):
+            down = 1
+        if wAlive != 0 && overlaps(wpx, wpy, PW, PH, bx, by, bw, bh):
+            down = 1
+        var j = 0
+        while j < nBoxes:
+            val bb = j * 5
+            if overlaps(mem_get(boxes, bb) / 1000, mem_get(boxes, bb + 1) / 1000, 20, 20, bx, by, bw, bh):
+                down = 1
+            j += 1
+        if prev_down == 0 && down != 0:
+            playSfx(SFX_BUTTON, 1, 90)
+        mem_set(buttons, b + 6, down)
+        i += 1
+
+    var k = 0
+    while k < nLevers:
+        val b = k * 8
+        var cd = mem_get(levers, b + 7)
+        if cd > 0:
+            cd -= dtMs
+            if cd < 0:
+                cd = 0
+            mem_set(levers, b + 7, cd)
+        if cd == 0:
+            val lx = mem_get(levers, b) - 2
+            val ly = mem_get(levers, b + 1)
+            val lw = mem_get(levers, b + 2) + 4
+            val lh = mem_get(levers, b + 3)
+            val hf = fAlive != 0 && overlaps(fpx, fpy, PW, PH, lx, ly, lw, lh)
+            val hw = wAlive != 0 && overlaps(wpx, wpy, PW, PH, lx, ly, lw, lh)
+            if hf || hw:
+                val t = mem_get(levers, b + 6)
+                mem_set(levers, b + 6, 1 - t)
+                mem_set(levers, b + 7, 700)
+                playSfx(SFX_LEVER, 1, 130)
+                burst((lx + 8) * 1000, (ly + 6) * 1000, 8, mem_get(levers, b + 5), COL_WHITE, 70)
+        k += 1
+
+fn updateGates(dtMs: i64) -> void:
+    var i = 0
+    while i < nGates:
+        val b = i * 11
+        val act = isGroupActive(mem_get(gates, b + 8))
+        val tx = act ? mem_get(gates, b + 6) : mem_get(gates, b + 4)
+        val ty = act ? mem_get(gates, b + 7) : mem_get(gates, b + 5)
+        val maxD = mem_get(gates, b + 10) * dtMs
+        val oldX = mem_get(gates, b)
+        val oldY = mem_get(gates, b + 1)
+        val nx = moveToward(oldX, tx, maxD)
+        val ny = moveToward(oldY, ty, maxD)
+        val dx = nx - oldX
+        val dy = ny - oldY
+        mem_set(gates, b, nx)
+        mem_set(gates, b + 1, ny)
+        if dx != 0 || dy != 0:
+            val ox = oldX / 1000
+            val oy = oldY / 1000
+            val gw = mem_get(gates, b + 2)
+            if fAlive != 0 && fOnGround != 0 && overlaps(fx / 1000, fy / 1000 + 1, PW, PH + 2, ox, oy - 2, gw, 5):
+                fx += dx
+                fy += dy
+            if wAlive != 0 && wOnGround != 0 && overlaps(wx / 1000, wy / 1000 + 1, PW, PH + 2, ox, oy - 2, gw, 5):
+                wx += dx
+                wy += dy
+        i += 1
+
+fn updatePlats(dtMs: i64) -> void:
+    var i = 0
+    while i < nPlats:
+        val b = i * 14
+        var timer = mem_get(plats, b + 10)
+        if timer > 0:
+            timer -= dtMs
+            if timer < 0:
+                timer = 0
+            mem_set(plats, b + 10, timer)
+            mem_set(plats, b + 12, 0)
+            mem_set(plats, b + 13, 0)
+        else:
+            val toEnd = mem_get(plats, b + 11) != 0
+            val tx = toEnd ? mem_get(plats, b + 6) : mem_get(plats, b + 4)
+            val ty = toEnd ? mem_get(plats, b + 7) : mem_get(plats, b + 5)
+            val oldX = mem_get(plats, b)
+            val oldY = mem_get(plats, b + 1)
+            val maxD = mem_get(plats, b + 8) * dtMs
+            val nx = moveToward(oldX, tx, maxD)
+            val ny = moveToward(oldY, ty, maxD)
+            val dx = nx - oldX
+            val dy = ny - oldY
+            mem_set(plats, b, nx)
+            mem_set(plats, b + 1, ny)
+            mem_set(plats, b + 12, dx)
+            mem_set(plats, b + 13, dy)
+            if nx == tx && ny == ty:
+                mem_set(plats, b + 11, toEnd ? 0 : 1)
+                mem_set(plats, b + 10, mem_get(plats, b + 9))
+            if dx != 0 || dy != 0:
+                val ox = oldX / 1000
+                val oy = oldY / 1000
+                val pw = mem_get(plats, b + 2)
+                if fAlive != 0 && fOnGround != 0 && overlaps(fx / 1000, fy / 1000 + 1, PW, PH + 3, ox, oy - 3, pw, 7):
+                    fx += dx
+                    fy += dy
+                if wAlive != 0 && wOnGround != 0 && overlaps(wx / 1000, wy / 1000 + 1, PW, PH + 3, ox, oy - 3, pw, 7):
+                    wx += dx
+                    wy += dy
+                var j = 0
+                while j < nBoxes:
+                    val bb = j * 5
+                    if mem_get(boxes, bb + 4) != 0 && overlaps(mem_get(boxes, bb) / 1000, mem_get(boxes, bb + 1) / 1000 + 1, 20, 22, ox, oy - 3, pw, 7):
+                        mem_set(boxes, bb, mem_get(boxes, bb) + dx)
+                        mem_set(boxes, bb + 1, mem_get(boxes, bb + 1) + dy)
+                    j += 1
+        i += 1
+
+fn stepBoxes(dtMs: i64) -> void:
+    var i = 0
+    while i < nBoxes:
+        val b = i * 5
+        var bx = mem_get(boxes, b)
+        var by = mem_get(boxes, b + 1)
+        var bvx = mem_get(boxes, b + 2)
+        var bvy = mem_get(boxes, b + 3)
+        bvy += GRAVITY * dtMs
+        if bvy > MAX_FALL * 1000:
+            bvy = MAX_FALL * 1000
+        bx += (bvx * dtMs) / 1000
+        val nxPx = resolveSolidX(bx / 1000, by / 1000, 20, 20, bvx)
+        if nxPx != bx / 1000:
+            bx = nxPx * 1000
+        bvx = (bvx * 70) / 100
+        if bvx > -3000 && bvx < 3000:
+            bvx = 0
+        val oldBottom = by / 1000 + 20
+        by += (bvy * dtMs) / 1000
+        var bpx = bx / 1000
+        var bpy = by / 1000
+        var onG = 0
+        var s = 0
+        while s < nSolids:
+            val sb = s * 5
+            val sx = mem_get(solids, sb)
+            val sy = mem_get(solids, sb + 1)
+            val sw = mem_get(solids, sb + 2)
+            val sh = mem_get(solids, sb + 3)
+            val ow = mem_get(solids, sb + 4)
+            if overlaps(bpx, bpy, 20, 20, sx, sy, sw, sh):
+                if ow != 0:
+                    if bvy >= 0 && oldBottom <= sy + 5:
+                        by = (sy - 20) * 1000
+                        bpy = sy - 20
+                        bvy = 0
+                        onG = 1
+                else:
+                    if bvy >= 0:
+                        by = (sy - 20) * 1000
+                        bpy = sy - 20
+                        bvy = 0
+                        onG = 1
+                    else:
+                        by = (sy + sh) * 1000
+                        bpy = sy + sh
+                        bvy = 0
+            s += 1
+        var p = 0
+        while p < nPlats:
+            val pb = p * 14
+            val px = mem_get(plats, pb) / 1000
+            val py = mem_get(plats, pb + 1) / 1000
+            val pw = mem_get(plats, pb + 2)
+            val ph = mem_get(plats, pb + 3)
+            if bvy >= 0 && oldBottom <= py + 6 && overlaps(bpx, bpy, 20, 20, px, py, pw, ph):
+                by = (py - 20) * 1000
+                bpy = py - 20
+                bvy = 0
+                onG = 1
+            p += 1
+        mem_set(boxes, b, bx)
+        mem_set(boxes, b + 1, by)
+        mem_set(boxes, b + 2, bvx)
+        mem_set(boxes, b + 3, bvy)
+        mem_set(boxes, b + 4, onG)
+        i += 1
+
+fn killPlayer(elem: i64) -> void:
+    if elem == ELEM_FIRE:
+        if fAlive == 0:
+            return
+        fAlive = 0
+        burst(fx + 7000, fy + 10000, 18, COL_FIRE, COL_FIRE_HI, 110)
+    else:
+        if wAlive == 0:
+            return
+        wAlive = 0
+        burst(wx + 7000, wy + 10000, 18, COL_WATER, COL_WATER_HI, 110)
+    deaths += 1
+    shakeMs = 300
+    deadTimerMs = 620
+    playSfx(SFX_DEATH, 2, 340)
+
+fn stepPlayer(elem: i64, kL: i64, kR: i64, kJ: i64, dtMs: i64) -> void:
+    var px = elem == ELEM_FIRE ? fx : wx
+    var py = elem == ELEM_FIRE ? fy : wy
+    var vx = 0
+    var vy = elem == ELEM_FIRE ? fvy : wvy
+    var onG = elem == ELEM_FIRE ? fOnGround : wOnGround
+    var coy = elem == ELEM_FIRE ? fCoyote : wCoyote
+    var fac = elem == ELEM_FIRE ? fFacing : wFacing
+    val alive = elem == ELEM_FIRE ? fAlive : wAlive
+    var inPool = elem == ELEM_FIRE ? fInPool : wInPool
+    if alive == 0:
+        return
+
+    if kL != 0 && kR == 0:
+        vx = -MOVE_VX * 1000
+        fac = -1
+    elif kR != 0 && kL == 0:
+        vx = MOVE_VX * 1000
+        fac = 1
+
+    val wasOnG = onG
+    # Wading in your own matching pool slows movement & kicks up liquid splashes!
+    if inPool != 0 && onG != 0:
+        vx = (vx * 62) / 100
+        if vx != 0 && (frameNo % 6) == 0:
+            val spA = elem == ELEM_FIRE ? COL_FIRE : COL_WATER
+            val spB = elem == ELEM_FIRE ? COL_FIRE_HI : COL_WATER_HI
+            spawnPart(px + 7000, py + (PH - 2) * 1000, -vx / 3, -38000, 180, (frameNo & 6) == 0 ? spA : spB)
+            if splashCdMs == 0:
+                playSfx(SFX_SPLASH, 0, 60)
+                splashCdMs = 260
+    elif onG != 0 && vx != 0 && stepCdMs == 0:
+        playSfx(SFX_STEP, 0, 20)
+        stepCdMs = 210
+
+    if onG != 0:
+        coy = 130
+    elif coy > 0:
+        coy -= dtMs
+
+    if kJ != 0 && coy > 0:
+        vy = JUMP_VY * 1000
+        onG = 0
+        coy = 0
+        playSfx(SFX_JUMP, 1, 100)
+        val dc = elem == ELEM_FIRE ? COL_FIRE_LT : COL_WATER_LT
+        burst(px + 7000, py + PH * 1000, 5, dc, COL_GOLD, 42)
+
+    vy += GRAVITY * dtMs
+    if vy > MAX_FALL * 1000:
+        vy = MAX_FALL * 1000
+
+    # Move X + collide solids/gates/plats/boxes
+    px += (vx * dtMs) / 1000
+    val nxPx = resolveSolidX(px / 1000, py / 1000, PW, PH, vx)
+    if nxPx != px / 1000:
+        px = nxPx * 1000
+    var ppx = px / 1000
+    var ppy = py / 1000
+    var bi = 0
+    while bi < nBoxes:
+        val bb = bi * 5
+        var bx = mem_get(boxes, bb) / 1000
+        val by = mem_get(boxes, bb + 1) / 1000
+        if overlaps(ppx, ppy + 2, PW, PH - 4, bx, by, 20, 20):
+            if vx > 0:
+                bx = resolveSolidX(ppx + PW, by, 20, 20, 1)
+                mem_set(boxes, bb, bx * 1000)
+                mem_set(boxes, bb + 2, 70000)
+                if ppx + PW > bx:
+                    px = (bx - PW) * 1000
+                    ppx = bx - PW
+            elif vx < 0:
+                bx = resolveSolidX(ppx - 20, by, 20, 20, -1)
+                mem_set(boxes, bb, bx * 1000)
+                mem_set(boxes, bb + 2, -70000)
+                if ppx < bx + 20:
+                    px = (bx + 20) * 1000
+                    ppx = bx + 20
+        bi += 1
+
+    # Move Y + collide (one-way slabs & moving platforms let you jump UP through cleanly!)
+    val oldBottom = py / 1000 + PH
+    onG = 0
+    py += (vy * dtMs) / 1000
+    ppy = py / 1000
+    var si = 0
+    while si < nSolids:
+        val sb = si * 5
+        val sx = mem_get(solids, sb)
+        val sy = mem_get(solids, sb + 1)
+        val sw = mem_get(solids, sb + 2)
+        val sh = mem_get(solids, sb + 3)
+        val ow = mem_get(solids, sb + 4)
+        if overlaps(ppx, ppy, PW, PH, sx, sy, sw, sh):
+            if ow != 0:
+                if vy >= 0 && oldBottom <= sy + 5:
+                    py = (sy - PH) * 1000
+                    ppy = sy - PH
+                    vy = 0
+                    onG = 1
+            else:
+                if vy >= 0:
+                    py = (sy - PH) * 1000
+                    ppy = sy - PH
+                    vy = 0
+                    onG = 1
+                else:
+                    py = (sy + sh) * 1000
+                    ppy = sy + sh
+                    vy = 0
+        si += 1
+    var gi = 0
+    while gi < nGates:
+        val gb = gi * 11
+        val gx = mem_get(gates, gb) / 1000
+        val gy = mem_get(gates, gb + 1) / 1000
+        val gw = mem_get(gates, gb + 2)
+        val gh = mem_get(gates, gb + 3)
+        if overlaps(ppx, ppy, PW, PH, gx, gy, gw, gh):
+            if gh <= 12:
+                # Horizontal sliding bridge behaves as one-way from below (never bonk head into lava!)
+                if vy >= 0 && oldBottom <= gy + 6:
+                    py = (gy - PH) * 1000
+                    ppy = gy - PH
+                    vy = 0
+                    onG = 1
+            else:
+                if vy >= 0:
+                    py = (gy - PH) * 1000
+                    ppy = gy - PH
+                    vy = 0
+                    onG = 1
+                else:
+                    py = (gy + gh) * 1000
+                    ppy = gy + gh
+                    vy = 0
+        gi += 1
+    var pl = 0
+    while pl < nPlats:
+        val pb = pl * 14
+        val plx = mem_get(plats, pb) / 1000
+        val ply = mem_get(plats, pb + 1) / 1000
+        val plw = mem_get(plats, pb + 2)
+        val plh = mem_get(plats, pb + 3)
+        if vy >= 0 && oldBottom <= ply + 6 && overlaps(ppx, ppy, PW, PH, plx, ply, plw, plh):
+            py = (ply - PH) * 1000
+            ppy = ply - PH
+            vy = 0
+            onG = 1
+        pl += 1
+    var bj = 0
+    while bj < nBoxes:
+        val bb = bj * 5
+        val bx = mem_get(boxes, bb) / 1000
+        val by = mem_get(boxes, bb + 1) / 1000
+        if overlaps(ppx, ppy, PW, PH, bx, by, 20, 20):
+            if vy >= 0:
+                py = (by - PH) * 1000
+                ppy = by - PH
+                vy = 0
+                onG = 1
+            else:
+                py = (by + 20) * 1000
+                ppy = by + 20
+                vy = 0
+        bj += 1
+
+    # Land thud sound when touching down from air
+    if wasOnG == 0 && onG != 0:
+        playSfx(SFX_LAND, 0, 35)
+
+    # Save back before hazards/gems
+    if elem == ELEM_FIRE:
+        fx = px
+        fy = py
+        fvx = vx
+        fvy = vy
+        fOnGround = onG
+        fCoyote = coy
+        fFacing = fac
+    else:
+        wx = px
+        wy = py
+        wvx = vx
+        wvy = vy
+        wOnGround = onG
+        wCoyote = coy
+        wFacing = fac
+
+    # Check pools (harmful kills, matching slows & submerges slightly!)
+    inPool = 0
+    var hi = 0
+    while hi < nPools:
+        val hb = hi * 5
+        val hx = mem_get(pools, hb)
+        val hy = mem_get(pools, hb + 1)
+        val hw = mem_get(pools, hb + 2)
+        val kind = mem_get(pools, hb + 4)
+        if overlaps(ppx + 3, ppy + PH - 5, PW - 6, 6, hx + 4, hy - 1, hw - 8, 7):
+            if kind == POOL_ACID:
+                killPlayer(elem)
+                return
+            if kind == POOL_FIRE && elem == ELEM_WATER:
+                killPlayer(elem)
+                return
+            if kind == POOL_WATER && elem == ELEM_FIRE:
+                killPlayer(elem)
+                return
+            inPool = 1
+        hi += 1
+    if elem == ELEM_FIRE:
+        fInPool = inPool
+    else:
+        wInPool = inPool
+
+    # Collect matching gems
+    var gm = 0
+    while gm < nGems:
+        val gb = gm * 4
+        if mem_get(gems, gb + 3) == 0 && mem_get(gems, gb + 2) == elem:
+            val gcx = mem_get(gems, gb)
+            val gcy = mem_get(gems, gb + 1)
+            if overlaps(ppx, ppy, PW, PH, gcx - 8, gcy - 8, 16, 16):
+                mem_set(gems, gb + 3, 1)
+                if elem == ELEM_FIRE:
+                    gotRed += 1
+                    playSfx(SFX_GEM_FIRE, 1, 180)
+                    burst(gcx * 1000, gcy * 1000, 10, COL_FIRE, COL_FIRE_HI, 80)
+                else:
+                    gotBlue += 1
+                    playSfx(SFX_GEM_WATER, 1, 180)
+                    burst(gcx * 1000, gcy * 1000, 10, COL_WATER, COL_WATER_HI, 80)
+        gm += 1
+
+fn stepParticles(dtMs: i64) -> void:
+    var i = 0
+    while i < MAX_PARTS:
+        val b = i * 7
+        if mem_get(parts, b + 6) != 0:
+            var life = mem_get(parts, b + 4) - dtMs
+            if life <= 0:
+                mem_set(parts, b + 6, 0)
+            else:
+                val vx = mem_get(parts, b + 2)
+                var vy = mem_get(parts, b + 3) + 180 * dtMs
+                mem_set(parts, b, mem_get(parts, b) + (vx * dtMs) / 1000)
+                mem_set(parts, b + 1, mem_get(parts, b + 1) + (vy * dtMs) / 1000)
+                mem_set(parts, b + 3, vy)
+                mem_set(parts, b + 4, life)
+        i += 1
+
+# ---- 8-bit Procedural Rendering (ZERO images!) ----
+fn drawRect(x: i64, y: i64, w: i64, h: i64, col: i64) -> void:
+    win_rect(x + shakeX, y + shakeY, w, h, col)
+
+fn drawBg() -> void:
+    var cSky = 0x0D1B14
+    var cBand = 0x142A1E
+    var cBrick = 0x1B3626
+    var cPil = 0x102218
+    var cSp = 0x81C784
+    if theme == THEME_MAGMA:
+        cSky = 0x1A0A08
+        cBand = 0x28100C
+        cBrick = 0x341610
+        cPil = 0x220E0A
+        cSp = 0xFF7043
+    elif theme == THEME_CRYSTAL:
+        cSky = 0x081422
+        cBand = 0x0E2238
+        cBrick = 0x142F4C
+        cPil = 0x0B1C2E
+        cSp = 0x4FC3F7
+    win_clear(cSky)
+    win_rect(0, 45, FB_W, 90, cBand)
+    var i = 0
+    while i < 5:
+        val bx = 46 + i * 96
+        win_rect(bx, 16, 22, 234, cPil)
+        win_rect(bx - 3, 16, 28, 10, cBrick)
+        win_rect(bx - 3, 240, 28, 10, cBrick)
+        i += 1
+    var r = 0
+    while r < 9:
+        val ry = 22 + r * 24
+        val off = (r & 1) == 0 ? 0 : 16
+        var c = 0
+        while c < 13:
+            if ((r * 3 + c) & 3) == 0:
+                win_rect(10 + off + c * 36, ry, 26, 10, cBrick)
+            c += 1
+        r += 1
+    var k = 0
+    while k < 10:
+        val fxk = ((k * 43 + 24) % 440) + 20
+        val cyc = (frameNo + k * 17) % 180
+        val fyk = theme == THEME_MAGMA ? (240 - cyc) : (30 + cyc)
+        win_rect(fxk, fyk, 2, 2, cSp)
+        k += 1
+
+fn drawSolids() -> void:
+    var cBase = 0x2C3E34
+    var cDark = 0x18241E
+    var cHi = 0x4F6B5B
+    var cTrim = 0x55A64E
+    var cTrimHi = 0x9CCC65
+    if theme == THEME_MAGMA:
+        cBase = 0x3E221D
+        cDark = 0x21110E
+        cHi = 0x6B3E33
+        cTrim = 0x9E4226
+        cTrimHi = 0xFF8A50
+    elif theme == THEME_CRYSTAL:
+        cBase = 0x20384E
+        cDark = 0x102030
+        cHi = 0x3F688C
+        cTrim = 0x4DD0E1
+        cTrimHi = 0xB2EBF2
+    var i = 0
+    while i < nSolids:
+        val b = i * 5
+        val x = mem_get(solids, b)
+        val y = mem_get(solids, b + 1)
+        val w = mem_get(solids, b + 2)
+        val h = mem_get(solids, b + 3)
+        drawRect(x, y, w, h, cBase)
+        var bx = x
+        while bx < x + w:
+            drawRect(bx, y, 1, h, cDark)
+            bx += 14
+        drawRect(x, y, w, 2, cHi)
+        drawRect(x, y + h - 2, w, 2, cDark)
+        if y > 0 && w >= 32:
+            var tx = x
+            var ti = 0
+            while tx < x + w:
+                val tw = (tx + 6 > x + w) ? (x + w - tx) : 6
+                val hang = (ti & 3) == 1 ? 3 : 2
+                drawRect(tx, y - 1, tw, hang, cTrim)
+                if (ti & 1) == 0:
+                    drawRect(tx + 1, y - 1, tw / 2, 1, cTrimHi)
+                tx += 6
+                ti += 1
+        i += 1
+
+fn drawPlats() -> void:
+    val anim = (frameNo / 6) & 3
+    var i = 0
+    while i < nPlats:
+        val b = i * 14
+        val x = mem_get(plats, b) / 1000
+        val y = mem_get(plats, b + 1) / 1000
+        val w = mem_get(plats, b + 2)
+        val h = mem_get(plats, b + 3)
+        val sx = mem_get(plats, b + 4) / 1000 + w / 2
+        val sy = mem_get(plats, b + 5) / 1000 + h / 2
+        val ex = mem_get(plats, b + 6) / 1000 + w / 2
+        val ey = mem_get(plats, b + 7) / 1000 + h / 2
+        val dx = mem_get(plats, b + 12)
+        # Dotted rail track
+        var k = 0
+        while k < 7:
+            val rx = sx + ((ex - sx) * k) / 6
+            val ry = sy + ((ey - sy) * k) / 6
+            drawRect(rx - 1, ry - 1, 3, 3, 0x2B3A42)
+            drawRect(rx, ry, 1, 1, 0x78909C)
+            k += 1
+        # Platform body
+        drawRect(x - 1, y - 1, w + 2, h + 2, 0x151C20)
+        drawRect(x, y, w, h, 0x37474F)
+        drawRect(x, y, w, 2, 0xFFCA28)
+        drawRect(x, y + h - 2, w, 2, 0x263238)
+        drawRect(x, y, 4, h, 0xFF9800)
+        drawRect(x + w - 4, y, 4, h, 0xFF9800)
+        # Scrolling chevrons
+        var ix = x + 6
+        while ix + 4 < x + w - 4:
+            val sh = dx >= 0 ? anim : (3 - anim)
+            drawRect(ix + sh, y + 3, 3, 2, 0x80DEEA)
+            ix += 9
+        i += 1
+
+fn drawDoor(dx: i64, dy: i64, isFire: bool, open: bool) -> void:
+    val cFr = isFire ? 0x8D3A1F : 0x1F547D
+    val cHi = isFire ? 0xFF7043 : 0x4FC3F7
+    val cIn = isFire ? 0x280A06 : 0x061A2C
+    val cGl = isFire ? 0xFFAB40 : 0x80D8FF
+    drawRect(dx - 2, dy + 5, 27, 26, 0x101614)
+    drawRect(dx + 1, dy, 21, 7, 0x101614)
+    drawRect(dx, dy + 6, 23, 25, cFr)
+    drawRect(dx + 2, dy + 2, 19, 6, cFr)
+    drawRect(dx + 2, dy + 3, 19, 2, cHi)
+    drawRect(dx + 3, dy + 8, 17, 22, cIn)
+    if open:
+        val pulse = ((frameNo / 5) & 1) == 0
+        drawRect(dx + 4, dy + 9, 15, 20, pulse ? cHi : cGl)
+    drawRect(dx + 9, dy + 3, 5, 4, cHi)
+    drawRect(dx + 10, dy + 4, 3, 2, cGl)
+
+fn drawTorch(tx: i64, ty: i64, ph: i64) -> void:
+    val f = ((frameNo / 6) + ph) & 3
+    val sw = f == 0 ? -1 : (f == 2 ? 1 : 0)
+    drawRect(tx - 1, ty - 2, 3, 14, 0x4E342E)
+    drawRect(tx - 4, ty - 4, 8, 3, 0x455A64)
+    drawRect(tx - 3, ty - 8, 6, 5, 0xFF5722)
+    drawRect(tx - 2 + sw, ty - 11, 4, 4, 0xFF9800)
+    drawRect(tx - 1 + sw, ty - 13, 2, 3, 0xFFEB3B)
+
+fn drawPools() -> void:
+    val fr = (frameNo / 9) & 3
+    var i = 0
+    while i < nPools:
+        val b = i * 5
+        val x0 = mem_get(pools, b)
+        val y0 = mem_get(pools, b + 1)
+        val pw = mem_get(pools, b + 2)
+        val ph = mem_get(pools, b + 3)
+        val kind = mem_get(pools, b + 4)
+        var cDk = 0x7A1406
+        var cMd = 0xE64A0A
+        var cBr = 0xFF9800
+        var cCr = 0xFFEE58
+        if kind == POOL_WATER:
+            cDk = 0x0A3264
+            cMd = 0x0288D1
+            cBr = 0x29B6F6
+            cCr = 0xD8F6FF
+        elif kind == POOL_ACID:
+            cDk = COL_ACID_DK
+            cMd = COL_ACID
+            cBr = COL_ACID_HI
+            cCr = COL_ACID_CR
+        drawRect(x0 - 2, y0, 2, ph, 0x232B28)
+        drawRect(x0 + pw, y0, 2, ph, 0x232B28)
+        drawRect(x0, y0, pw, ph, 0x0E1311)
+        var cx = x0
+        var c = 0
+        while cx < x0 + pw:
+            val cw = (cx + 4 > x0 + pw) ? (x0 + pw - cx) : 4
+            val wi = (c + fr) & 3
+            val woff = wi == 0 ? -1 : (wi == 2 ? 1 : 0)
+            val sy = y0 + 2 + woff
+            drawRect(cx, y0 + ph - 3, cw, 3, cDk)
+            drawRect(cx, sy, cw, (y0 + ph) - sy - 2, cMd)
+            drawRect(cx, sy, cw, 2, ((c + fr * 2) & 3) == 0 ? cCr : cBr)
+            cx += 4
+            c += 1
+        var sp = 0
+        while sp < 2:
+            val bx = x0 + 6 + ((sp * 19 + fr * 7) % (pw - 12))
+            val by = y0 - ((frameNo / 8 + sp * 4) % 6)
+            drawRect(bx, by, 2, 2, sp == 0 ? cCr : cBr)
+            sp += 1
+        i += 1
+
+fn drawGems() -> void:
+    var i = 0
+    while i < nGems:
+        val b = i * 4
+        if mem_get(gems, gb_off(i) + 3) == 0:
+            val cx = mem_get(gems, b)
+            val isF = mem_get(gems, b + 2) == ELEM_FIRE
+            val bob = ((frameNo / 10 + i * 2) & 3) == 0 ? -2 : (((frameNo / 10 + i * 2) & 3) == 2 ? 1 : 0)
+            val cy = mem_get(gems, b + 1) + bob
+            val sf = ((frameNo / 8 + i) & 3)
+            val hw = (sf == 1 || sf == 3) ? 4 : (sf == 2 ? 3 : 5)
+            val cOut = isF ? 0x4A0A06 : 0x062040
+            val cMd = isF ? 0xFF3D00 : 0x03A9F4
+            val cHi = isF ? 0xFFD54F : 0xE1F5FE
+            drawRect(cx - hw - 1, cy - 3, (hw + 1) * 2, 6, cOut)
+            drawRect(cx - 2, cy - 6, 4, 12, cOut)
+            drawRect(cx - hw, cy - 2, hw * 2, 4, cMd)
+            drawRect(cx - 1, cy - 5, 2, 10, cHi)
+            drawRect(cx - hw + 1, cy - 3, 2, 2, COL_WHITE)
+        i += 1
+
+fn gb_off(i: i64) -> i64:
+    return i * 4
+
+fn drawPixChar(ox: i64, oy: i64, gx: i64, gy: i64, gw: i64, gh: i64, right: bool, col: i64) -> void:
+    val lx = right ? gx : (10 - gx - gw)
+    drawRect(ox + lx * 2, oy + gy * 2, gw * 2, gh * 2, col)
+
+fn drawChar(isFire: bool, px: i64, py: i64, vx: i64, vy: i64, onG: i64, fac: i64, alive: i64, atDoor: i64, inPool: i64) -> void:
+    if alive == 0:
+        return
+    val right = fac >= 0
+    val ox = px + PW / 2 - 10
+    val running = onG != 0 && (vx > 4000 || vx < -4000)
+    val jumping = onG == 0 && vy < -10000
+    val falling = onG == 0 && vy > 20000
+    val cheering = atDoor != 0 && onG != 0 && !running
+    val rf = (frameNo / 6) & 3
+    val hf = (frameNo / 10) & 3
+    val blink = ((frameNo % 160) < 8)
+    val bob = cheering ? -((frameNo / 12) & 1) * 2 : 0
+    val sink = (inPool != 0 && onG != 0) ? 2 : 0
+    val oy = py + PH - 28 + bob + sink
+
+    val cOut = isFire ? COL_FIRE_OUT : COL_WATER_OUT
+    val cDk = isFire ? COL_FIRE_DK : COL_WATER_DK
+    val cMn = isFire ? COL_FIRE : COL_WATER
+    val cLt = isFire ? COL_FIRE_LT : COL_WATER_LT
+    val cCr = isFire ? COL_FIRE_HI : COL_WATER_HI
+
+    if onG != 0:
+        drawRect(ox + 4, py + PH - 1, 12, 2, 0x101816)
+
+    # Hair crown
+    if isFire:
+        val h1 = (hf & 1) == 0 ? 0 : 1
+        drawPixChar(ox, oy, 3, h1, 2, 2, right, cMn)
+        drawPixChar(ox, oy, 5, 1 - h1, 2, 2, right, cLt)
+        drawPixChar(ox, oy, 1, 2, 2, 2, right, cLt)
+        drawPixChar(ox, oy, 7, 2, 2, 2, right, cMn)
+        drawPixChar(ox, oy, 4, 1, 2, 2, right, cCr)
+    else:
+        val sw = (hf & 1) == 0 ? 0 : 1
+        drawPixChar(ox, oy, 3, 1, 4, 2, right, cMn)
+        drawPixChar(ox, oy, 4, 0, 2, 2, right, cLt)
+        drawPixChar(ox, oy, running ? 0 : (1 + sw), 2, 2, 2, right, cMn)
+        drawPixChar(ox, oy, 3, 2, 1, 1, right, cCr)
+
+    # Head
+    drawPixChar(ox, oy, 2, 3, 6, 5, right, cOut)
+    drawPixChar(ox, oy, 3, 4, 4, 3, right, cMn)
+    drawPixChar(ox, oy, 3, 4, 2, 1, right, cLt)
+    if blink:
+        drawPixChar(ox, oy, 3, 5, 2, 1, right, cOut)
+        drawPixChar(ox, oy, 6, 5, 2, 1, right, cOut)
+    else:
+        drawPixChar(ox, oy, 3, 5, 2, 1, right, COL_WHITE)
+        drawPixChar(ox, oy, 6, 5, 2, 1, right, COL_WHITE)
+        drawPixChar(ox, oy, 4, 5, 1, 1, right, 0x14181E)
+        drawPixChar(ox, oy, 7, 5, 1, 1, right, 0x14181E)
+
+    # Torso
+    drawPixChar(ox, oy, 2, 8, 6, 4, right, cOut)
+    drawPixChar(ox, oy, 3, 9, 4, 2, right, cMn)
+    drawPixChar(ox, oy, 4, 9, 1, 1, right, cCr)
+
+    # Arms
+    if cheering || jumping || falling:
+        drawPixChar(ox, oy, 1, 6, 1, 3, right, cMn)
+        drawPixChar(ox, oy, 8, 6, 1, 3, right, cMn)
+    elif running:
+        val sh = rf < 2 ? -1 : 1
+        drawPixChar(ox, oy, 1, 9 + sh, 1, 2, right, cDk)
+        drawPixChar(ox, oy, 8, 9 - sh, 1, 2, right, cLt)
+    else:
+        drawPixChar(ox, oy, 1, 9, 1, 2, right, cDk)
+        drawPixChar(ox, oy, 8, 9, 1, 2, right, cMn)
+
+    # Legs
+    if jumping || falling:
+        drawPixChar(ox, oy, 3, 12, 2, 2, right, cDk)
+        drawPixChar(ox, oy, 5, 11, 2, 2, right, cMn)
+    elif running:
+        val lo = rf == 0 ? -1 : (rf == 2 ? 1 : 0)
+        drawPixChar(ox, oy, 3 + lo, 12, 2, 2, right, cDk)
+        drawPixChar(ox, oy, 5 - lo, 12, 2, 2, right, cMn)
+    else:
+        drawPixChar(ox, oy, 3, 12, 2, 2, right, cDk)
+        drawPixChar(ox, oy, 5, 12, 2, 2, right, cMn)
+
+# ---- Clean 3x5 Pixel Font (5 explicit 3-bit rows: 0..7) ----
+fn drawRows(x: i64, y: i64, s: i64, col: i64, r0: i64, r1: i64, r2: i64, r3: i64, r4: i64) -> void:
+    var r = 0
+    while r < 5:
+        var bits = r0
+        if r == 1:
+            bits = r1
+        elif r == 2:
+            bits = r2
+        elif r == 3:
+            bits = r3
+        elif r == 4:
+            bits = r4
+        if (bits & 4) != 0:
+            win_rect(x, y + r * s, s, s, col)
+        if (bits & 2) != 0:
+            win_rect(x + s, y + r * s, s, s, col)
+        if (bits & 1) != 0:
+            win_rect(x + s * 2, y + r * s, s, s, col)
+        r += 1
+
+fn drawGlyph(ch: i64, x: i64, y: i64, s: i64, col: i64) -> void:
+    if ch == 65:
+        drawRows(x, y, s, col, 2, 5, 7, 5, 5) # A
+    elif ch == 67:
+        drawRows(x, y, s, col, 3, 4, 4, 4, 3) # C
+    elif ch == 68:
+        drawRows(x, y, s, col, 6, 5, 5, 5, 6) # D
+    elif ch == 69:
+        drawRows(x, y, s, col, 7, 4, 6, 4, 7) # E
+    elif ch == 70:
+        drawRows(x, y, s, col, 7, 4, 6, 4, 4) # F
+    elif ch == 71:
+        drawRows(x, y, s, col, 3, 4, 5, 5, 3) # G
+    elif ch == 73:
+        drawRows(x, y, s, col, 7, 2, 2, 2, 7) # I
+    elif ch == 76:
+        drawRows(x, y, s, col, 4, 4, 4, 4, 7) # L
+    elif ch == 77:
+        drawRows(x, y, s, col, 5, 7, 5, 5, 5) # M
+    elif ch == 78:
+        drawRows(x, y, s, col, 5, 7, 7, 5, 5) # N
+    elif ch == 88:
+        drawRows(x, y, s, col, 5, 5, 2, 5, 5) # X
+    elif ch == 79:
+        drawRows(x, y, s, col, 2, 5, 5, 5, 2) # O
+    elif ch == 80:
+        drawRows(x, y, s, col, 6, 5, 6, 4, 4) # P
+    elif ch == 82:
+        drawRows(x, y, s, col, 6, 5, 6, 5, 5) # R
+    elif ch == 83:
+        drawRows(x, y, s, col, 3, 4, 2, 1, 6) # S
+    elif ch == 84:
+        drawRows(x, y, s, col, 7, 2, 2, 2, 2) # T
+    elif ch == 85:
+        drawRows(x, y, s, col, 5, 5, 5, 5, 7) # U
+    elif ch == 86:
+        drawRows(x, y, s, col, 5, 5, 5, 5, 2) # V
+    elif ch == 87:
+        drawRows(x, y, s, col, 5, 5, 7, 7, 5) # W
+    elif ch == 89:
+        drawRows(x, y, s, col, 5, 5, 2, 2, 2) # Y
+    elif ch == 48:
+        drawRows(x, y, s, col, 7, 5, 5, 5, 7) # 0
+    elif ch == 49:
+        drawRows(x, y, s, col, 2, 6, 2, 2, 7) # 1
+    elif ch == 50:
+        drawRows(x, y, s, col, 7, 1, 7, 4, 7) # 2
+    elif ch == 51:
+        drawRows(x, y, s, col, 7, 1, 3, 1, 7) # 3
+    elif ch == 52:
+        drawRows(x, y, s, col, 5, 5, 7, 1, 1) # 4
+    elif ch == 53:
+        drawRows(x, y, s, col, 7, 4, 7, 1, 7) # 5
+    elif ch == 54:
+        drawRows(x, y, s, col, 7, 4, 7, 5, 7) # 6
+    elif ch == 55:
+        drawRows(x, y, s, col, 7, 1, 2, 2, 2) # 7
+    elif ch == 56:
+        drawRows(x, y, s, col, 7, 5, 7, 5, 7) # 8
+    elif ch == 57:
+        drawRows(x, y, s, col, 7, 5, 7, 1, 7) # 9
+    elif ch == 38:
+        drawRows(x, y, s, col, 2, 5, 2, 5, 3) # &
+    elif ch == 33:
+        drawRows(x, y, s, col, 2, 2, 2, 0, 2) # !
+    elif ch == 47:
+        drawRows(x, y, s, col, 1, 1, 2, 4, 4) # /
+
+fn drawDigit(d: i64, x: i64, y: i64, s: i64, col: i64) -> void:
+    val v = d % 10
+    drawGlyph(48 + v, x, y, s, col)
+
+fn drawNumber(n: i64, x: i64, y: i64, s: i64, col: i64) -> void:
+    if n >= 10:
+        drawDigit(n / 10, x, y, s, col)
+        drawDigit(n % 10, x + s * 4, y, s, col)
+    else:
+        drawDigit(n, x, y, s, col)
+
+fn drawHud() -> void:
+    win_rect(12, 3, 210, 11, 0x0E1614)
+    # Red gem counter
+    win_rect(17, 6, 5, 5, COL_FIRE)
+    drawDigit(gotRed, 25, 6, 1, COL_WHITE)
+    drawGlyph(47, 30, 6, 1, COL_GOLD)
+    drawDigit(totRed, 35, 6, 1, COL_GOLD)
+    # Blue gem counter
+    win_rect(50, 6, 5, 5, COL_WATER)
+    drawDigit(gotBlue, 58, 6, 1, COL_WHITE)
+    drawGlyph(47, 63, 6, 1, COL_GOLD)
+    drawDigit(totBlue, 68, 6, 1, COL_GOLD)
+    # Level badge (L1..L10)
+    drawGlyph(76, 92, 6, 1, COL_GREEN_LT)
+    drawNumber(levelIdx + 1, 98, 6, 1, COL_WHITE)
+    drawGlyph(47, 108, 6, 1, COL_GOLD)
+    drawNumber(MAX_LEVELS, 113, 6, 1, COL_GOLD)
+    # Small level progress dots + BGM indicator
+    var i = 0
+    while i < MAX_LEVELS:
+        val col = i == levelIdx ? COL_FIRE_HI : (i < levelIdx ? COL_GREEN : 0x37474F)
+        win_rect(134 + i * 8, 6, 5, 5, col)
+        i += 1
+    drawGlyph(77, 214, 6, 1, bgmOn != 0 ? COL_GREEN_LT : 0x546E7A) # M (music)
+
+fn drawTitleWord() -> void:
+    # "FIRE" (orange) — centered at x=240 inside 68..412 card
+    drawGlyph(70, 134, 62, 5, COL_FIRE)      # F
+    drawGlyph(73, 154, 62, 5, COL_FIRE)      # I
+    drawGlyph(82, 174, 62, 5, COL_FIRE_LT)   # R
+    drawGlyph(69, 194, 62, 5, COL_FIRE_LT)   # E
+    # "&"
+    drawGlyph(38, 222, 62, 5, COL_GOLD)      # &
+    # "WATER" (blue)
+    drawGlyph(87, 250, 62, 5, COL_WATER_LT)  # W
+    drawGlyph(65, 270, 62, 5, COL_WATER_LT)  # A
+    drawGlyph(84, 290, 62, 5, COL_WATER)     # T
+    drawGlyph(69, 310, 62, 5, COL_WATER)     # E
+    drawGlyph(82, 330, 62, 5, COL_WATER_HI)  # R
+
+fn drawBtnFrame(x: i64, y: i64, w: i64, h: i64, fill: i64, hov: bool) -> void:
+    if hov:
+        win_rect(x - 1, y - 1, w + 2, h + 2, COL_WHITE)
+    win_rect(x, y, w, h, fill)
+
+fn render() -> void:
+    drawBg()
+    var ti = 0
+    while ti < nTorches:
+        val tb = ti * 3
+        drawTorch(mem_get(torches, tb), mem_get(torches, tb + 1), mem_get(torches, tb + 2))
+        ti += 1
+    drawDoor(fDoorX, fDoorY, true, fAtDoor != 0)
+    drawDoor(wDoorX, wDoorY, false, wAtDoor != 0)
+    drawSolids()
+    drawPlats()
+
+    # Buttons
+    var bi = 0
+    while bi < nButtons:
+        val b = bi * 7
+        val bx = mem_get(buttons, b)
+        val by = mem_get(buttons, b + 1)
+        val bw = mem_get(buttons, b + 2)
+        val bh = mem_get(buttons, b + 3)
+        val pr = mem_get(buttons, b + 6) != 0
+        val sink = pr ? 2 : 0
+        drawRect(bx - 1, by + bh - 1, bw + 2, 3, 0x263238)
+        drawRect(bx, by + sink, bw, bh - sink + 1, mem_get(buttons, b + 5))
+        bi += 1
+
+    # Levers
+    var li = 0
+    while li < nLevers:
+        val b = li * 8
+        val lx = mem_get(levers, b)
+        val ly = mem_get(levers, b + 1)
+        val lw = mem_get(levers, b + 2)
+        val lh = mem_get(levers, b + 3)
+        val tg = mem_get(levers, b + 6) != 0
+        drawRect(lx + 1, ly + lh - 4, lw - 2, 4, 0x455A64)
+        drawRect(lx + lw / 2 - 1, ly + 3, 2, lh - 5, 0xB0BEC5)
+        val kx = tg ? (lx + lw - 3) : (lx - 2)
+        drawRect(kx - 1, ly, 7, 7, 0x263238)
+        drawRect(kx, ly + 1, 5, 5, mem_get(levers, b + 5))
+        li += 1
+
+    # Gates
+    var gi = 0
+    while gi < nGates:
+        val b = gi * 11
+        val gx = mem_get(gates, b) / 1000
+        val gy = mem_get(gates, b + 1) / 1000
+        val gw = mem_get(gates, b + 2)
+        val gh = mem_get(gates, b + 3)
+        drawRect(gx, gy, gw, gh, mem_get(gates, b + 9))
+        drawRect(gx + 1, gy + 1, gw - 2, gh - 2, 0x37474F)
+        gi += 1
+
+    # Crates
+    var ci = 0
+    while ci < nBoxes:
+        val b = ci * 5
+        val bx = mem_get(boxes, b) / 1000
+        val by = mem_get(boxes, b + 1) / 1000
+        drawRect(bx, by, 20, 20, 0x3E2723)
+        drawRect(bx + 2, by + 2, 16, 16, 0x8D6E63)
+        drawRect(bx + 3, by + 3, 14, 14, 0x6D4C41)
+        drawRect(bx + 2, by + 2, 2, 2, 0xFFCA28)
+        drawRect(bx + 16, by + 2, 2, 2, 0xFFCA28)
+        drawRect(bx + 2, by + 16, 2, 2, 0xFFCA28)
+        drawRect(bx + 16, by + 16, 2, 2, 0xFFCA28)
+        ci += 1
+
+    drawGems()
+    drawChar(true, fx / 1000, fy / 1000, fvx, fvy, fOnGround, fFacing, fAlive, fAtDoor, fInPool)
+    drawChar(false, wx / 1000, wy / 1000, wvx, wvy, wOnGround, wFacing, wAlive, wAtDoor, wInPool)
+    drawPools()
+
+    # Square 8-bit particles
+    var pi = 0
+    while pi < MAX_PARTS:
+        val b = pi * 7
+        if mem_get(parts, b + 6) != 0:
+            drawRect(mem_get(parts, b) / 1000 - 1, mem_get(parts, b + 1) / 1000 - 1, 3, 3, mem_get(parts, b + 5))
+        pi += 1
+
+    drawHud()
+
+    if phase == PHASE_MENU:
+        win_rect(68, 42, 344, 186, 0x16221E)
+        win_rect(68, 42, 344, 3, 0x5D8F5A)
+        win_rect(68, 225, 344, 3, 0x5D8F5A)
+        win_rect(68, 42, 3, 186, 0x5D8F5A)
+        win_rect(409, 42, 3, 186, 0x5D8F5A)
+        drawTitleWord()
+        # Gentle hanging plaque with "IN GRAPELANG" text
+        val sway = ((frameNo / 35) & 1)
+        win_rect(180, 98, 2, 16, 0xC49A6C)
+        win_rect(298, 98, 2, 16, 0xC49A6C)
+        win_rect(168 + sway, 114, 144, 24, 0x23332C)
+        win_rect(168 + sway, 114, 144, 2, 0x7CB342)
+        win_rect(168 + sway, 136, 144, 2, 0x7CB342)
+        val gx = 192 + sway
+        val gy = 121
+        drawGlyph(73, gx, gy, 2, 0x9CCC65) # I
+        drawGlyph(78, gx + 8, gy, 2, 0x9CCC65) # N
+        drawGlyph(71, gx + 22, gy, 2, 0xEAF7E4) # G
+        drawGlyph(82, gx + 30, gy, 2, 0xEAF7E4) # R
+        drawGlyph(65, gx + 38, gy, 2, 0xEAF7E4) # A
+        drawGlyph(80, gx + 46, gy, 2, 0xEAF7E4) # P
+        drawGlyph(69, gx + 54, gy, 2, 0xEAF7E4) # E
+        drawGlyph(76, gx + 62, gy, 2, 0xEAF7E4) # L
+        drawGlyph(65, gx + 70, gy, 2, 0xEAF7E4) # A
+        drawGlyph(78, gx + 78, gy, 2, 0xEAF7E4) # N
+        drawGlyph(71, gx + 86, gy, 2, 0xEAF7E4) # G
+        # Calm animated mascots (no frantic door-jumping!)
+        drawChar(true, 118, 132, 0, 0, 1, 1, 1, 0, 0)
+        drawChar(false, 348, 132, 0, 0, 1, -1, 1, 0, 0)
+        val playHov = hoverId == 100
+        drawBtnFrame(186, 152, 108, 28, playHov ? 0x66BB6A : COL_GREEN, playHov)
+        drawGlyph(80, 217, 159, 3, COL_WHITE) # P
+        drawGlyph(76, 229, 159, 3, COL_WHITE) # L
+        drawGlyph(65, 241, 159, 3, COL_WHITE) # A
+        drawGlyph(89, 253, 159, 3, COL_WHITE) # Y
+        # 10 clickable level pills (2 rows of 5)
+        var li2 = 0
+        while li2 < MAX_LEVELS:
+            val row = li2 / 5
+            val col = li2 % 5
+            val lx = 132 + col * 44
+            val ly = 188 + row * 18
+            val lh = hoverId == li2
+            val bg = lh ? 0x4CAF50 : (li2 == levelIdx ? COL_FIRE_LT : 0x2E5742)
+            drawBtnFrame(lx, ly, 38, 14, bg, lh)
+            val tx = li2 + 1 >= 10 ? (lx + 15) : (lx + 17)
+            drawNumber(li2 + 1, tx, ly + 4, 1, COL_WHITE)
+            li2 += 1
+    elif phase == PHASE_DEAD:
+        win_rect(130, 96, 220, 74, 0x16221E)
+        win_rect(130, 96, 220, 3, COL_FIRE)
+        win_rect(130, 167, 220, 3, COL_FIRE)
+        drawGlyph(82, 198, 110, 4, COL_FIRE_LT)
+        drawGlyph(69, 214, 110, 4, COL_FIRE_LT)
+        drawGlyph(84, 230, 110, 4, COL_FIRE_LT)
+        drawGlyph(82, 246, 110, 4, COL_FIRE_LT)
+        drawGlyph(89, 262, 110, 4, COL_FIRE_LT)
+        val rHov = hoverId == 200
+        drawBtnFrame(185, 140, 110, 20, rHov ? 0xFF7043 : COL_FIRE, rHov)
+        drawGlyph(82, 214, 145, 2, COL_WHITE) # R
+        drawGlyph(69, 222, 145, 2, COL_WHITE) # E
+        drawGlyph(84, 230, 145, 2, COL_WHITE) # T
+        drawGlyph(82, 238, 145, 2, COL_WHITE) # R
+        drawGlyph(89, 246, 145, 2, COL_WHITE) # Y
+    elif phase == PHASE_CLEAR:
+        win_rect(120, 92, 240, 82, 0x16221E)
+        win_rect(120, 92, 240, 3, COL_GREEN_LT)
+        win_rect(120, 171, 240, 3, COL_GREEN_LT)
+        drawGlyph(67, 194, 110, 4, COL_GREEN_LT)
+        drawGlyph(76, 210, 110, 4, COL_GREEN_LT)
+        drawGlyph(69, 226, 110, 4, COL_GREEN_LT)
+        drawGlyph(65, 242, 110, 4, COL_GREEN_LT)
+        drawGlyph(82, 258, 110, 4, COL_GREEN_LT)
+        drawGlyph(33, 274, 110, 4, COL_FIRE_HI)
+        val nHov = hoverId == 201
+        drawBtnFrame(185, 144, 110, 20, nHov ? 0x66BB6A : COL_GREEN, nHov)
+        drawGlyph(78, 222, 149, 2, COL_WHITE) # N
+        drawGlyph(69, 230, 149, 2, COL_WHITE) # E
+        drawGlyph(88, 238, 149, 2, COL_WHITE) # X
+        drawGlyph(84, 246, 149, 2, COL_WHITE) # T
+    elif phase == PHASE_WIN:
+        win_rect(110, 88, 260, 92, 0x16221E)
+        win_rect(110, 88, 260, 3, COL_FIRE_HI)
+        win_rect(110, 177, 260, 3, COL_FIRE_HI)
+        drawGlyph(87, 206, 104, 5, COL_FIRE_HI)
+        drawGlyph(73, 226, 104, 5, COL_FIRE_HI)
+        drawGlyph(78, 246, 104, 5, COL_FIRE_HI)
+        drawGlyph(33, 266, 104, 5, COL_GREEN_LT)
+        drawChar(true, 134, 126, 0, 0, 1, 1, 1, 0, 0)
+        drawChar(false, 332, 126, 0, 0, 1, -1, 1, 0, 0)
+        val wHov = hoverId == 202
+        drawBtnFrame(185, 148, 110, 20, wHov ? 0x66BB6A : COL_GREEN, wHov)
+        drawGlyph(80, 222, 153, 2, COL_WHITE) # P
+        drawGlyph(76, 230, 153, 2, COL_WHITE) # L
+        drawGlyph(65, 238, 153, 2, COL_WHITE) # A
+        drawGlyph(89, 246, 153, 2, COL_WHITE) # Y
+
+    win_present()
+
+fn main() -> void:
+    solids = mem_alloc(180)
+    pools = mem_alloc(64)
+    gems = mem_alloc(64)
+    buttons = mem_alloc(32)
+    levers = mem_alloc(32)
+    gates = mem_alloc(80)
+    plats = mem_alloc(128)
+    boxes = mem_alloc(32)
+    torches = mem_alloc(48)
+    parts = mem_alloc(MAX_PARTS * 7)
+
+    loadLevel(0)
+    phase = PHASE_MENU
+    win_open("Fire & Water 8-bit [GrapeLang]", 2)
+    sfx_init()
+
+    var lastTick = ticks()
+    while win_poll() != 0:
+        val now = ticks()
+        var dtMs = now - lastTick
+        lastTick = now
+        if dtMs < 1:
+            dtMs = 16
+        if dtMs > 34:
+            dtMs = 34
+        frameNo += 1
+
+        if sfxLockMs > 0:
+            sfxLockMs -= dtMs
+            if sfxLockMs < 0:
+                sfxLockMs = 0
+        if stepCdMs > 0:
+            stepCdMs -= dtMs
+            if stepCdMs < 0:
+                stepCdMs = 0
+        if splashCdMs > 0:
+            splashCdMs -= dtMs
+            if splashCdMs < 0:
+                splashCdMs = 0
+
+        # Edge-triggered UI keys + mouse
+        val kEnt = (win_key(VK_ENTER) != 0 || win_key(VK_SPACE) != 0) ? 1 : 0
+        val entPressed = kEnt != 0 && enterLatch == 0
+        enterLatch = kEnt
+
+        val kEsc = win_key(VK_ESC)
+        val escPressed = kEsc != 0 && escLatch == 0
+        escLatch = kEsc
+
+        val kR = win_key(VK_R)
+        val rPressed = kR != 0 && rLatch == 0
+        rLatch = kR
+
+        val kM = win_key(VK_M)
+        if kM != 0 && mLatch == 0:
+            bgmOn = bgm_toggle()
+            playSfx(SFX_CLICK, 1, 60)
+        mLatch = kM
+
+        val mDown = win_mouse_down()
+        val mClicked = mDown != 0 && mouseLatch == 0
+        mouseLatch = mDown
+        val mx = win_mouse_x()
+        val my = win_mouse_y()
+
+        # Compute hovered button ID
+        hoverId = -1
+        if phase == PHASE_MENU:
+            if mx >= 186 && mx <= 294 && my >= 152 && my <= 180:
+                hoverId = 100
+            var hli = 0
+            while hli < MAX_LEVELS:
+                val rw = hli / 5
+                val cl = hli % 5
+                val lx = 132 + cl * 44
+                val ly = 188 + rw * 18
+                if mx >= lx && mx <= lx + 38 && my >= ly && my <= ly + 14:
+                    hoverId = hli
+                hli += 1
+        elif phase == PHASE_DEAD:
+            if mx >= 185 && mx <= 295 && my >= 140 && my <= 160:
+                hoverId = 200
+        elif phase == PHASE_CLEAR:
+            if mx >= 185 && mx <= 295 && my >= 144 && my <= 164:
+                hoverId = 201
+        elif phase == PHASE_WIN:
+            if mx >= 185 && mx <= 295 && my >= 148 && my <= 168:
+                hoverId = 202
+
+        if hoverId != -1 && hoverId != lastHoverId:
+            playSfx(SFX_HOVER, 0, 30)
+        lastHoverId = hoverId
+
+        # Quick level select keys 1..9, 0(=10)
+        var picked = -1
+        if win_key(VK_1) != 0:
+            picked = 0
+        elif win_key(VK_2) != 0:
+            picked = 1
+        elif win_key(VK_3) != 0:
+            picked = 2
+        elif win_key(VK_4) != 0:
+            picked = 3
+        elif win_key(VK_5) != 0:
+            picked = 4
+        elif win_key(VK_6) != 0:
+            picked = 5
+        elif win_key(VK_7) != 0:
+            picked = 6
+        elif win_key(VK_8) != 0:
+            picked = 7
+        elif win_key(VK_9) != 0:
+            picked = 8
+        elif win_key(VK_0) != 0:
+            picked = 9
+        if picked >= 0 && lvlLatch == 0:
+            playSfx(SFX_CLICK, 1, 70)
+            loadLevel(picked)
+            phase = PHASE_PLAY
+        lvlLatch = picked >= 0 ? 1 : 0
+
+        if escPressed:
+            playSfx(SFX_CLICK, 1, 70)
+            if phase == PHASE_PLAY:
+                phase = PHASE_MENU
+            else:
+                break
+
+        if phase == PHASE_MENU:
+            if entPressed || (mClicked && hoverId == 100):
+                playSfx(SFX_CLICK, 1, 70)
+                loadLevel(levelIdx)
+                phase = PHASE_PLAY
+            elif mClicked && hoverId >= 0 && hoverId < MAX_LEVELS:
+                playSfx(SFX_CLICK, 1, 70)
+                loadLevel(hoverId)
+                phase = PHASE_PLAY
+        elif phase == PHASE_DEAD:
+            if entPressed || rPressed || (mClicked && hoverId == 200):
+                playSfx(SFX_CLICK, 1, 70)
+                loadLevel(levelIdx)
+                phase = PHASE_PLAY
+        elif phase == PHASE_CLEAR:
+            if entPressed || (mClicked && hoverId == 201):
+                playSfx(SFX_CLICK, 1, 70)
+                if levelIdx + 1 < MAX_LEVELS:
+                    loadLevel(levelIdx + 1)
+                    phase = PHASE_PLAY
+                else:
+                    phase = PHASE_WIN
+        elif phase == PHASE_WIN:
+            if entPressed || (mClicked && hoverId == 202):
+                playSfx(SFX_CLICK, 1, 70)
+                deaths = 0
+                loadLevel(0)
+                phase = PHASE_PLAY
+        elif phase == PHASE_PLAY:
+            if rPressed:
+                playSfx(SFX_CLICK, 1, 70)
+                loadLevel(levelIdx)
+            if fAlive == 0 || wAlive == 0:
+                deadTimerMs -= dtMs
+                if deadTimerMs <= 0:
+                    phase = PHASE_DEAD
+            else:
+                val fwK = win_key(VK_W)
+                val fJump = fwK != 0 && fJumpLatch == 0 ? 1 : 0
+                fJumpLatch = fwK
+                val wuK = win_key(VK_UP)
+                val wJump = wuK != 0 && wJumpLatch == 0 ? 1 : 0
+                wJumpLatch = wuK
+
+                updateButtonsAndLevers(dtMs)
+                updateGates(dtMs)
+                updatePlats(dtMs)
+                stepBoxes(dtMs)
+                stepPlayer(ELEM_FIRE, win_key(VK_A), win_key(VK_D), fJump, dtMs)
+                stepPlayer(ELEM_WATER, win_key(VK_LEFT), win_key(VK_RIGHT), wJump, dtMs)
+
+                fAtDoor = overlaps(fx / 1000, fy / 1000, PW, PH, fDoorX + 3, fDoorY + 4, 17, 27) ? 1 : 0
+                wAtDoor = overlaps(wx / 1000, wy / 1000, PW, PH, wDoorX + 3, wDoorY + 4, 17, 27) ? 1 : 0
+                if fAtDoor != 0 && wAtDoor != 0:
+                    burst(fDoorX * 1000 + 11000, fDoorY * 1000 + 14000, 14, COL_FIRE_LT, COL_FIRE_HI, 100)
+                    burst(wDoorX * 1000 + 11000, wDoorY * 1000 + 14000, 14, COL_WATER_LT, COL_WATER_HI, 100)
+                    if levelIdx + 1 >= MAX_LEVELS:
+                        playSfx(SFX_VICTORY, 2, 700)
+                        phase = PHASE_WIN
+                    else:
+                        playSfx(SFX_CLEAR, 2, 420)
+                        phase = PHASE_CLEAR
+
+        stepParticles(dtMs)
+        if shakeMs > 0:
+            shakeMs -= dtMs
+            if shakeMs < 0:
+                shakeMs = 0
+            shakeX = ((frameNo & 1) == 0 ? 2 : -2)
+            shakeY = (((frameNo >> 1) & 1) == 0 ? 1 : -1)
+        else:
+            shakeX = 0
+            shakeY = 0
+
+        render()
+        sleep(16)

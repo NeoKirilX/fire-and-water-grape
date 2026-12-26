@@ -28,5 +28,12 @@ manda verify fire-and-water.apk
 ```
 Универсальный **`fire-and-water.apk`** (чистый Dalvik DEX, без нативных `.so`) работает на **ARM64 (`arm64-v8a`), ARM32 (`armeabi-v7a`), x86-64 и x86** Android 9+ (`minSdk 28`, `targetSdk 34`, подпись ECDSA P-256 v2+v3+v4).
 
+## Windows сборка (`win/fire_and_water_win.manda`)
+```powershell
+grape-win-x64.exe build win\fire_and_water_win.manda -o fire-and-water-win-x64.exe --arch x64 --gui
+grape-win-x64.exe build win\fire_and_water_win.manda -o fire-and-water-win-x86.exe --arch x86 --gui
+```
+Управление на Windows: **`A/D/W`** — Огонь, **`←/→/↑`** — Вода, **`R`** — рестарт, **`1–9` / `0`** — выбор уровня, **`M`** — музыка вкл/выкл, **`Enter`/`Space`** или мышь — кнопки, **`Esc`** — меню/выход.
+
 ## Лицензия
 Проект распространяется под лицензией [**MIT**](LICENSE) (`Copyright (c) 2026 NeoKirilX`).
