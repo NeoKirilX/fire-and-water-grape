@@ -1,6 +1,5 @@
-# Fire & Water (8-bit) — 100% GrapeLang (.manda) -> Native Windows x86-64 / x86-32 GUI .exe!
-# ZERO images, ZERO external assets, ZERO CRT, ZERO linker!
-# Virtual 8-bit framebuffer: 480x270 scaled 2x -> 960x540 crisp pixel window.
+# Fire & Water (8-bit) — GrapeLang (.manda) -> Windows x86-64 / x86-32 GUI .exe
+# Virtual framebuffer: 480x270 scaled 2x -> 960x540 window.
 
 val FB_W: i64 = 480
 val FB_H: i64 = 270
